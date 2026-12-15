@@ -5,3 +5,6 @@ dist/
 .vite/
 docs/screenshots/
 *.7z
+
+# 手元だけの設定
+.claude/settings.local.json
