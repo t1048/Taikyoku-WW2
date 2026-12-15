@@ -157,7 +157,7 @@ export const EVENTS: EventDef[] = [
     id: 'ev_airrace', title: '空の冒険者', body: '海を渡る飛行機に世界が沸く。',
     conds: [date('1936-04', '1939-08'), notAtWar], chance: 25, target: null, defaultChoice: 0,
     choices: [
-      { text: '後援する', effects: [unit('air', 8, 2), sm('airProd', 10, 365)], result: '航空に資金を出した。飛行機の工場が増えた。' },
+      { text: '後援する', effects: [unit('air', 8, 2), sm('airProd', 10, 365)], result: '空軍に資金を出した。飛行機の工場が増えた。' },
       { text: '船に賭ける', effects: [unit('navy', 6, 2)], result: '空よりも船に投資した。造船所が忙しくなった。' },
     ],
   },

@@ -7,9 +7,9 @@ const STATS: { key: keyof PlayerStats; label: string; title: string }[] = [
   { key: 'industry', label: '工業', title: '工業力。軍備の増える速さ' },
   { key: 'army', label: '陸', title: '陸軍の大きさ' },
   { key: 'navy', label: '海', title: '海軍の大きさ' },
-  { key: 'air', label: '空', title: '航空戦力の大きさ' },
+  { key: 'air', label: '空', title: '空軍の大きさ' },
   { key: 'morale', label: '士気', title: '士気。0 に近づくと降伏が近い' },
-  { key: 'exhaustion', label: '疲弊', title: '戦争の疲れ。高いほど士気が下がる' },
+  { key: 'exhaustion', label: '疲れ', title: '戦争の疲れ。高いほど士気が下がる' },
 ];
 
 /** 目標の進み */

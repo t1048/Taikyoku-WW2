@@ -111,7 +111,7 @@ export class CabinetView {
         goals]);
       return;
     }
-    const diffs = ([['工業', 'industry'], ['陸', 'army'], ['海', 'navy'], ['空', 'air'], ['士気', 'morale'], ['疲弊', 'exhaustion']] as const)
+    const diffs = ([['工業', 'industry'], ['陸', 'army'], ['海', 'navy'], ['空', 'air'], ['士気', 'morale'], ['戦争の疲れ', 'exhaustion']] as const)
       .filter(([, k]) => k !== 'exhaustion' || r.after[k] > 0 || r.before[k] > 0)
       .map(([label, k]) => {
         const d = r.after[k] - r.before[k];

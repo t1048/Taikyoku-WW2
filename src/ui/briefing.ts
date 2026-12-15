@@ -28,7 +28,7 @@ export function briefingScreen(app: App, s: Session): Screen {
       h('div.front-cols', null,
         h('section', null,
           h('h3', null, '自国の状況'),
-          h('p', null, `国力は世界 ${v.rank} 位。工業 ${num(v.industry)}、陸軍 ${num(v.army)}、海軍 ${num(v.navy)}、航空 ${num(v.air)}。`),
+          h('p', null, `国力は世界 ${v.rank} 位。工業 ${num(v.industry)}、陸軍 ${num(v.army)}、海軍 ${num(v.navy)}、空軍 ${num(v.air)}。`),
           h('p', null, `${enemies ? `${enemies}と交戦中` : 'いまは平時'}。陣営は${factionName(w, v.id)}。`),
           h('h3', null, 'あなたの目標（3 つで勝利）'),
           h('ol.goals', null, n.goals.map((g) => h('li', null, g.text)))),

@@ -21,7 +21,7 @@
 - `攻勢 +35/90` = `{t:'offensive',pct:35,days:90}`
 - `自 attack +10/180` = `{t:'mod',who:'self',mod:'attack',pct:10,days:180}`。`対` は who:'target'
 - `陸 +8%(3)` = `{t:'stat',who:'self',stat:'army',pct:8,min:3}`。海 = navy、空 = air、人 = manpower。かっこは min
-- `士気`・`疲弊`・`動員`・`工業`・`兵の質` = stat の add（who の指定がなければ self）
+- `士気`・`戦争の疲れ`・`動員`・`工業`・`兵の質` = stat の add（who の指定がなければ self）
 - `関係`・`緊張度` = relation・tension の add
 
 画面の文は効果型から C が自動生成する（表の略記をそのまま出さない）。例:
@@ -57,7 +57,7 @@ kind は順に attack / attack / diplomacy / diplomacy / home、rarity は basic
 |---|---|---|---|---|---|---|---|
 | blitz | 電撃侵攻 | 基 | 2 | enemyOrAttackable | declareWar、攻勢 +35/90 | 攻勢 +50 | 宣戦と攻勢を一度に |
 | offensive | 攻勢命令 | 基 | 1 | enemy | 攻勢 +22/90 | 攻勢 +32 | 参謀本部は前を指した |
-| allout ★ | 総攻撃 | 普 | 3 | enemy | 攻勢 +60/90、疲弊 +4 | 攻勢 +80 | 後のことは後で考える |
+| allout ★ | 総攻撃 | 普 | 3 | enemy | 攻勢 +60/90、戦争の疲れ +4 | 攻勢 +80 | 後のことは後で考える |
 | landing | 上陸作戦 | 基 | 2 | enemy | 攻勢 +15/120、自 landing +60/120、自 navalPower +15/120 | landing +100 | 海の向こうに橋頭堡を |
 | encircle ★ | 包囲殲滅 | 普 | 2 | enemy | 攻勢 +20/90、自 inflict +40/90 | inflict +65 | 両翼から閉じる |
 | bombing | 戦略爆撃 | 普 | 2 | enemy | 対 industry −15/180、対 士気 −3 | industry −22、士気 −4 | 工場の灯を落とす |
@@ -92,7 +92,7 @@ kind は順に attack / attack / diplomacy / diplomacy / home、rarity は basic
 | factory | 工業化計画 | 基 | 2 | none | 工業 +4（永続） | 工業 +6 | 煙突の数だけ未来がある |
 | tanks | 戦車増産 | 基 | 1 | none | 自 armyProd +35/180、陸 +3%(1) | armyProd +50、陸 +4%(2) | 鋼は嘘をつかない |
 | ships | 建艦計画 | 基 | 1 | none | 海 +6%(2)、自 navyProd +25/365 | 海 +9%(3)、navyProd +35 | 竜骨を据える |
-| aircraft | 航空増産 | 基 | 1 | none | 空 +9%(2)、自 airProd +25/270 | 空 +13%(4)、airProd +35 | 翼の時代 |
+| aircraft | 航空増産 | 基 | 1 | none | 空軍 +9%(2)、自 airProd +25/270 | 空軍 +13%(4)、airProd +35 | 翼の時代 |
 | wareconomy ★ | 戦時経済 | 普 | 3 | none | 動員 +15、自 industry +10/540、士気 −4 | industry +15、士気 −2 | バターより大砲 |
 | research ★ | 技術開発 | 普 | 2 | none | 兵の質 +3（永続） | 兵の質 +5 | 設計図が戦場を変える |
 | resources | 資源確保 | 普 | 1 | none | 自 supply +15/270、自 industry +4/270 | supply +20、industry +7 | 油とゴムと鉄 |
@@ -102,7 +102,7 @@ kind は順に attack / attack / diplomacy / diplomacy / home、rarity は basic
 |---|---|---|---|---|---|---|---|
 | speech | 国民演説 | 基 | 1 | none | 士気 +8 | 士気 +12 | ラジオの前の沈黙 |
 | conscript | 徴兵拡大 | 基 | 1 | none | 人 +25%(30)、陸 +5%(2)、士気 −3 | 陸 +8%(3)、士気 −2 | 駅のホームが混みあう |
-| rations | 配給と休養 | 普 | 1 | none | 疲弊 −6、士気 +3 | 疲弊 −10 | 温かいスープ |
+| rations | 配給と休養 | 普 | 1 | none | 戦争の疲れ −6、士気 +3 | 戦争の疲れ −10 | 温かいスープ |
 | mobilize | 総動員 | 普 | 2 | none | 動員 +20、陸 +8%(4)、士気 −5 | 陸 +12%(6)、士気 −3 | 国じゅうが持ち場につく |
 | reshuffle | 内閣改造 | 普 | 1 | none | leadershipNext +1、draw 2 | draw 3 | 椅子の数は変わらない |
 
@@ -230,9 +230,9 @@ kind は順に attack / attack / diplomacy / diplomacy / home、rarity は basic
 | ev_scientist | 国境を越えた科学者 / 彼は鞄ひとつで逃れてきた | 1936-04〜1941-12 | 35 | — | **研究所に迎える** → 兵の質 +3 ｜ 大学に迎える → 工業 +2、士気 +1 |
 | ev_strike | 港の長い列 / 労働者が賃上げを求めている | morale 55 以下 | 45 | — | **要求をのむ** → 士気 +8、自 industry −4/180 ｜ 取り締まる → 士気 −5、動員 +5 |
 | ev_flu | 兵舎の流行病 / 隣の寝台が空いていく | playerAtWar true | 20 | — | **休ませる** → 陸 −3%(1)、士気 +2 ｜ 前線を保つ → 陸 −6%(2)、士気 −1、自 defense +8/90 |
-| ev_harvest | 豊かな実り / 今年の麦は重い | 1936-07〜1948-12 | 15 | — | **蓄える** → 疲弊 −4、自 supply +8/270 ｜ 輸出する → 工業 +2 |
+| ev_harvest | 豊かな実り / 今年の麦は重い | 1936-07〜1948-12 | 15 | — | **蓄える** → 戦争の疲れ −4、自 supply +8/270 ｜ 輸出する → 工業 +2 |
 | ev_cipher | 拾われた暗号書 / 沈んだ船から一冊の本が見つかった | playerAtWar true、1939-01〜1948-12 | 25 | — | **静かに使う** → 自 navalPower +15/365、自 defense +6/365 ｜ 大攻勢に使う → 自 attack +18/120 |
-| ev_envoy | 深夜の密使 / 敵の側から、戦いをやめたい者が来た | playerAtWar true、exhaustion 40 以上 | 35 | — | 会って話す → 疲弊 −8、士気 −2 ｜ **追い返す** → 士気 +3 |
+| ev_envoy | 深夜の密使 / 敵の側から、戦いをやめたい者が来た | playerAtWar true、exhaustion 40 以上 | 35 | — | 会って話す → 戦争の疲れ −8、士気 −2 ｜ **追い返す** → 士気 +3 |
 | ev_airrace | 空の冒険者 / 海を渡る飛行機に世界が沸く | 1936-04〜1939-08、playerAtWar false | 25 | — | **後援する** → 空 +8%(2)、自 airProd +10/365 ｜ 船に賭ける → 海 +6%(2) |
 | ev_refugees | 国境の人の列 / 戦火を逃れた人々が門の前にいる | tension 40 以上、1938-01〜1948-12 | 35 | — | **門を開く** → 士気 +3、自 supply −5/180 ｜ 通過だけ認める → 士気 −2 |
 | ev_winter | 記録的な寒波 / 列車も銃も凍りついた | playerAtWar true、1939-10〜1948-12 | 25 | — | **冬装備を急ぐ** → 自 industry −4/120、自 supply +12/180 ｜ 春を待つ → 自 attack −10/90、自 defense +10/90 |

@@ -64,7 +64,7 @@ export function openCountry(app: App, w: World, id: CountryId): void {
   const dt = (k: string, x: string, cls = ''): HTMLElement[] => [h('dt', null, k), h('dd', { cls }, x)];
   const stats: [string, string][] = [
     ['国力', `${num(v.power)}（${v.rank} 位）`], ['工業', num(v.industry)], ['陸軍', num(v.army)], ['海軍', num(v.navy)],
-    ['航空', num(v.air)], ['士気', num(v.morale)], ['疲弊', num(v.exhaustion)], ['兵の余力', `${num(v.manpower)} 万人`],
+    ['空軍', num(v.air)], ['士気', num(v.morale)], ['戦争の疲れ', num(v.exhaustion)], ['兵に出せる人口', `${num(v.manpower)} 万人`],
   ];
   app.open(v.name + STATUS[v.status], h('div.country', null,
     h('p.lede', null, v.situation),

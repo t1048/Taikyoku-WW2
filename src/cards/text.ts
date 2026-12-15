@@ -27,7 +27,7 @@ export const MOD_LABEL: Record<ModKey, string> = {
   navalPower: '海軍力',
   landing: '上陸の攻撃',
   moraleRegen: '士気の回復力',
-  exhaustion: '疲弊の増え方',
+  exhaustion: '戦争の疲れの増え方',
   occupation: '占領地の工業',
   diplomacy: '外交の成功率',
 };
