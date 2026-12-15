@@ -86,9 +86,9 @@
 | ind | aden–asmara、aden–mogadishu、cairo–aden、bombay–aden、karachi–shiraz、bombay–nairobi、madras–rangoon、madras–singapore、perth–batavia、nairobi–antananarivo、nairobi–capetown |
 | scs | taipei–guangzhou、taipei–manila、saigon–singapore、saigon–manila、singapore–batavia、batavia–darwin、manila–balikpapan |
 | wpac | fukuoka–seoul、fukuoka–nanjing、fukuoka–taipei、osaka–qingdao、sapporo–vladivostok、tokyo–truk、truk–manila、truk–port_moresby、port_moresby–brisbane、wellington–canberra |
-| epac | losangeles–honolulu、honolulu–truk、honolulu–tokyo、honolulu–brisbane、sapporo–anchorage |
+| epac | losangeles–honolulu、honolulu–truk、honolulu–tokyo、honolulu–brisbane、sapporo–anchorage、seattle–anchorage |
 
-- 宗主国の本土からすべての植民地まで、海路と支配地域だけで道が通ること（平時の補給の到達）。生成時に検査し、届かない植民地を一覧にする。0 件にする。大英帝国の太平洋側は ind から、フランスのインドシナは marseille–cairo を避けて **marseille–damascus、damascus–saigon（スエズ経由、zone ind）** を足して通す。オランダ領東インドは amsterdam–batavia（zone ind、遠いが必要）、ベルギー領は brussels–leopoldville（zone satl）、ポルトガル領は lisbon–luanda と luanda–lourenco_marques（zone satl）。
+- 宗主国の本土からすべての植民地まで、道が通ること（平時の補給の到達）。通れるのは、陸の隣接と海路で、**自国・自国の傀儡・同じ陣営の国が所有する地域**（シミュレーションの補給と同じ規則）。生成時に検査し、届かない植民地を一覧にする。0 件にする。大英帝国の太平洋側は ind から、フランスのインドシナは marseille–cairo を避けて **marseille–damascus、damascus–saigon（スエズ経由、zone ind）** を足して通す。オランダ領東インドは amsterdam–batavia（zone ind、遠いが必要）、ベルギー領は brussels–leopoldville（zone satl）、ポルトガル領は lisbon–luanda と luanda–lourenco_marques（zone satl）。
 - 日本の南洋から先は truk を中継にする。
 
 ## 6. 描画の負荷（D への約束）

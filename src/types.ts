@@ -394,7 +394,11 @@ export interface Credit {
   enemyLosses: number;
   /** 倍率によって余分に得た陸軍・海軍・航空の合計 */
   produced: number;
-  /** 即時の結果。例:「同盟成立」 */
+  /** この効果がある間に攻められた（progress が 20 以上になった）自国の支配地域。守り抜いた数は、今も自国側が支配しているものを数える */
+  threatened: RegionId[];
+  /** 期間つきの効果が最後に切れる日。なければ null */
+  until: Day | null;
+  /** 即時の結果。例:「同盟成立」「士気 62 → 70」 */
   notes: string[];
 }
 
@@ -415,7 +419,7 @@ export interface StatPoint {
 export interface World {
   v: 1;
   seed: string;
-  /** 乱数の内部状態（符号なし 32bit） */
+  /** 乱数の内部状態（符号なし 32bit）。初期値は hashSeed(seed + '|world|' + player + '|' + difficulty) */
   rng: number;
   day: Day;
   player: CountryId;
@@ -442,8 +446,11 @@ export interface World {
   controlLog: [number, number, number][];
   /** 1 か月ごと */
   statLog: StatPoint[];
-  /** 敗戦を経験した国（重複なし） */
-  defeated: { country: CountryId; day: Day; by: CountryId }[];
+  /**
+   * 敗戦の記録（起きた順。同じ国が 2 度敗れたら 2 件）。
+   * by = 受益国、side = 敗戦の日に敗戦国と敵対していた全員（by を含む）
+   */
+  defeated: { country: CountryId; day: Day; by: CountryId; side: CountryId[] }[];
   end: WorldEnd | null;
 }
 
@@ -543,6 +550,8 @@ export interface TargetPreview {
   chance: number | null;
   /** 最大 3 行。例:「フランスが参戦する見込み（独立保障）」「戦力比 1.8 : 1」 */
   lines: string[];
+  /** 注意。例:「接する前線がない。攻勢は届かない」「同盟国が攻められると自動で参戦する」 */
+  warnings: string[];
 }
 
 export interface FluctuationDef {
@@ -650,6 +659,7 @@ export interface DoctrineDef {
 export type Cond =
   | { c: 'player'; in: CountryId[] }
   | { c: 'notPlayer'; in: CountryId[] }
+  /** 'YYYY-MM'。from の月の 1 日から to の月の末日まで（両端を含む） */
   | { c: 'date'; from: string; to: string }
   | { c: 'tension'; min?: number; max?: number }
   | { c: 'playerAtWar'; is: boolean }
@@ -685,7 +695,7 @@ export interface EventDef {
 export type GoalCheck =
   /** regions のうち n 以上を自国・傀儡・陣営が支配 */
   | { g: 'hold'; regions: RegionId[]; n: number }
-  /** date の時点で regions すべてを自国・傀儡・陣営が支配 */
+  /** date（'YYYY-MM-DD'）の当日に regions すべてを自国・傀儡・陣営が支配 */
   | { g: 'holdAt'; regions: RegionId[]; date: string }
   /** 自国が参戦していた戦争で敵の列強が n か国敗戦 */
   | { g: 'defeatMajors'; n: number }
@@ -762,6 +772,7 @@ export interface Cabinet {
 
 export interface Run {
   v: 1;
+  /** 初期値は hashSeed(seed + '|run|' + nation + '|' + difficulty) */
   rng: number;
   nation: PlayableId;
   /** playing = 通常 / observing = 敗戦後の観戦（閣議なし） */

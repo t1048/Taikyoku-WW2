@@ -10,6 +10,8 @@
 5. カードを出す: `canPlay` の確認 → SimEffect を順に `applyEffects` → RunEffect を C が適用 → 捨て札へ（`exhaust` は `deck` から除く）。**成功率のあるカードが失敗してもコストは戻らない**。出す前に `previewPlay` の確率を見せる。
 6. `endCabinet`: 残った Prompt は auto、手札は捨て札へ、`cabinet = null`。カードを 1 枚も出さなくてよい（「任せて進む」）。
 
+- 乱数: `run.rng` の初期値は `hashSeed(seed + '|run|' + nation + '|' + difficulty)`。山札を切る・イベント・国是・改革の抽選は、すべてこの乱数だけを使う（World の乱数は使わない）。最初の山札も `newSession` で切る。
+- SimEffect が 1 つもないカード（内閣改造）は `applyEffects` を呼ばない。C が自分で `outcomes` の文（「次の閣議の指導力 +1、2 枚引いた」）を作り、次の報告の `mine` に 1 行足す。ほかのカードの成果は B の `Credit` から出る。
 - 出した結果で世界が変わり、残りの手札の対象が減ることがある（`canPlay` は毎回計算し直す）。
 - カードで `pendingPeace` ができたら、D は閣議を閉じた後に答えさせる。
 - 国の特性と国是のうち `k:'mod'` は B の永続の倍率になる（特性は `createWorld` の `passives`、国是は獲得時に `addPassives`）。`leadership` と `hand` は C が閣議のたびに合計する。操作していない列強の特性も `passives` に入れて渡す。
@@ -124,7 +126,7 @@ kind は順に attack / attack / diplomacy / diplomacy / home、rarity は basic
 ## 6. 国是（12 種）
 手に入る時: 次のどれかで `doctrineQueue` に理由を積み、次の閣議で 3 択。1 回の閣議に 1 つ、持っているものは出ない、合計 6 つまで。
 - 目標を 1 つ達成した
-- 自国の側（自国・傀儡・陣営）が列強を降伏させた
+- 列強が敗戦し、その `side` に自国が含まれていた
 - 自国が初めて国を降伏させた（周回で 1 度だけ。`world.defeated` のうち `by` が自国のものがちょうど 1 件になった日に積む）
 - 平和が 6 四半期続いた（続くたびに 0 から数え直す）
 
@@ -161,14 +163,16 @@ kind は順に attack / attack / diplomacy / diplomacy / home、rarity は basic
 
 | 国 | 初期デッキ（12 枚） |
 |---|---|
-| JPN | offensive×2 blitz landing ships×2 aircraft fortify speech×2 conscript goodwill |
+| JPN | offensive blitz×2 landing ships×2 aircraft fortify speech×2 conscript goodwill |
 | GER | blitz×2 offensive×2 tanks×2 aircraft demand speech factory fortify nap |
 | GBR | fortify×2 ships×2 guarantee alliance lendlease speech×2 factory aircraft offensive |
 | SOV | depth×2 conscript×2 factory×2 tanks offensive×2 nap speech fortify |
-| USA | factory×2 lendlease×2 aircraft×2 ships×2 goodwill joinwar speech offensive |
-| ITA | offensive×2 landing ships×2 speech×2 demand goodwill alliance conscript fortify |
+| USA | factory×2 aircraft×2 ships×2 goodwill×2 alliance guarantee speech offensive |
+| ITA | offensive landing ships×2 speech×2 demand goodwill alliance conscript fortify factory |
 | FRA | fortify×2 depth guarantee alliance×2 tanks speech×2 factory offensive conscript |
 | CHN | depth×2 conscript×2 speech×2 goodwill×2 alliance fortify offensive factory |
+
+**初期デッキの規則**: 開始時の平時に出せない札（対象が enemy・friendAtWar のもの、開始時に friend がいない国の lendlease）は **12 枚中 2 枚まで**。5 枚引いて最悪でも 3 枚は出せる。GBR は開始時から同じ陣営の国があるので lendlease を出せる。米の武器援助と参戦は、年次改革の候補・`ev_lend`・常備の宣戦布告で手に入る。ITA は開始時に交戦中なので全て出せる。
 
 目標の id は `g_<国の小文字>_<1〜3>`。
 
@@ -203,11 +207,11 @@ kind は順に attack / attack / diplomacy / diplomacy / home、rarity は basic
 - `hold`・`holdAt` は `sim.heldBySide` を使う（自国・傀儡・陣営の支配を数える）。
 - `holdAt`・`rankAt` は date の当日の `onDay` で 1 回だけ判定し、以後は「期限切れ（未達成）」と表示する（`goalStatus.text`）。
 - `allies` は自国を除く陣営の国と自国の傀儡を、重複なしで数える。開始時は GBR が 6（CAN AUS NZL SAF FRA EGY）、FRA も 6（GBR CAN AUS NZL SAF EGY）。陣営の国の傀儡も陣営の `members` に入る（B の規則）。
-- `defeatMajors` は `world.defeated` のうち、敗戦国が列強で、`by` が自国・自国の傀儡・自国の陣営のものを数える。
+- `defeatMajors` は `world.defeated` のうち、敗戦国が列強で、**`side` に自国が含まれる**ものを、国の重複なしで数える（受益国が他国でも、敗戦の日に自国がその国と敵対していればよい）。
 - 期限切れの目標が 1 つでもあると「勝利」はできないが、ほかの目標の点は入る。
 
 ## 8. 歴史イベント（20 種）
-閣議ごとに、条件を満たす未発生のイベントを表の順に見て、発生率の抽選に当たった最初の 1 つを出す（1 回の閣議に最大 1 つ、周回で 1 度だけ）。初回の閣議には出さない。「対」は `target` で、その国が active でなければ出さない。**太字**の選択肢が「任せる」の選択（`defaultChoice`）。効果の略記は §2。期間は `date` の条件（月初〜月末）。
+閣議ごとに、条件を満たす未発生のイベントを表の順に見て、発生率の抽選に当たった最初の 1 つを出す（1 回の閣議に最大 1 つ、周回で 1 度だけ）。初回の閣議には出さない。「対」は `target` で、その国が active でなければ出さない。**太字**の選択肢が「任せる」の選択（`defaultChoice`）。効果の略記は §2。期間は `date` の条件で、書式は `'YYYY-MM'`、from の月の 1 日から to の月の末日まで（両端を含む）。
 
 | id | 題 / 本文 | 条件 | 率 | 対 | 選択肢 → 効果 |
 |---|---|---|---|---|---|
@@ -249,7 +253,7 @@ kind は順に attack / attack / diplomacy / diplomacy / home、rarity は basic
 | 目標 | 1 つ 40 |
 | 勝利（3 つすべて） | 60 |
 | 終了時の国力の順位 | 1 位 40 / 2 位 25 / 3 位 15 |
-| 自国の側が敗戦させた列強 | 1 つ 15 |
+| 敗戦させた列強（`defeatMajors` と同じ数え方） | 1 つ 15 |
 | 平和だった四半期 | 1 つ 1 |
 | 敗戦 | −20 |
 
