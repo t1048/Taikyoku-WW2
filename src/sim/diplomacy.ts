@@ -34,7 +34,7 @@ export function fits(ctx: Ctx, by: CountryId, t: CountryId, rule: TargetRule): b
     case 'friend': return !foe && (ally || cs(ctx, t).overlord === by || relation(ctx, by, t) >= K.FRIEND_REL);
     case 'friendAtWar':
       return !foe && (ally || cs(ctx, t).overlord === by || relation(ctx, by, t) >= K.FRIEND_REL) && inWar(ctx, t)
-        && (joinableWar(ctx, by, t) !== null || enemiesOf(ctx, t).some((e) => !hostile(ctx, by, e)));
+        && joinableWar(ctx, by, t) !== null;
     case 'demandable': return canDeclare(ctx, by, t) && !def(ctx, t).major && cs(ctx, t).overlord === null;
   }
 }

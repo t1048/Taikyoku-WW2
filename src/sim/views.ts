@@ -144,8 +144,9 @@ export function epilogue(ctx: Ctx): EpilogueItem[] {
   const land = st.R.filter((d) => w.regions[d.id].controller === me).length;
   const place = rank.findIndex((x) => x.id === me) + 1;
   let self: string;
-  if (w.end?.reason === 'playerDefeated' || s.status !== 'active') {
-    const last = [...w.defeated].reverse().find((x) => x.country === me);
+  // 観戦で年末に達すると w.end は timeUp に変わるため、敗戦の記録で判断する
+  const last = [...w.defeated].reverse().find((x) => x.country === me);
+  if (last || s.status !== 'active') {
     self = last ? `${dayToDate(last.day).y} 年に${fn(ctx, last.by)}に敗れた。${s.status === 'active' ? '国は残り、人びとは暮らしを立て直している。' : '国の名は、いまは人びとの記憶の中にある。'}` : '国の名は地図から消えた。';
   } else {
     const puppets = puppetsOf(ctx, me).length;

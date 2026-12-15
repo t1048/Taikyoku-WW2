@@ -313,7 +313,10 @@ export function battles(ctx: Ctx, f: Field): Battle[] {
     for (const x of contribs) A += x.a;
     let defTotal = 0;
     for (const d of defs[e]) defTotal += d.f;
-    const delta = clamp(K.PROGRESS_RATE * (A / D[e] - K.PROGRESS_BIAS), K.PROGRESS_MIN, K.PROGRESS_MAX);
+    const home = st.R[e].core;
+    const vast = home !== null && home === st.C[ctrl[e]].id && st.core[ctrl[e]].length >= K.VAST_REGIONS;
+    const push = clamp(K.PROGRESS_RATE * (A / D[e] - K.PROGRESS_BIAS), K.PROGRESS_MIN, K.PROGRESS_MAX);
+    const delta = push > 0 && vast ? push * K.VAST_MUL : push;
     out.push({ e, def: ctrl[e], D: D[e], A, delta, contribs, defenders: defs[e], defTotal, militia: militia[e] });
   }
   return out;

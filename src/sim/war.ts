@@ -1,6 +1,6 @@
 // 開戦・参戦・戦争の終わり（§6.2、§6.5）、陣営の出入り、占領地の返還と解放（§6.4）。
 import type { Cause, CountryId, Faction, War } from '../types.ts';
-import { nextRandom } from '../types.ts';
+import { dateToDay, nextRandom } from '../types.ts';
 import { HONOR_BONUS, WAR_NAMES, WORLD_WAR } from './aiData.ts';
 import { K } from './constants.ts';
 import type { Ctx } from './core.ts';
@@ -82,6 +82,13 @@ export function guarantorsOf(ctx: Ctx, t: CountryId, a: CountryId): CountryId[] 
 export function warName(ctx: Ctx, a: CountryId, b: CountryId): string {
   return WAR_NAMES[pairKey(a, b)] ?? `${sn(ctx, a)}・${sn(ctx, b)}戦争`;
 }
+/** 列強どうしの開戦に備えが足りない度合い 0〜1 */
+export function rawness(ctx: Ctx, a: CountryId, t: CountryId): number {
+  if (!def(ctx, a).major || !def(ctx, t).major) return 0;
+  const from = dateToDay(K.RAW_FROM);
+  const end = dateToDay(K.RAW_END);
+  return clamp((end - ctx.w.day) / (end - from), 0, 1) * clamp((K.RAW_T - ctx.w.tension) / K.RAW_SPAN, 0, 1);
+}
 const majors = (ctx: Ctx, ids: CountryId[]): number => ids.filter((x) => def(ctx, x).major).length;
 const setLeaders = (ctx: Ctx, war: War): void => {
   war.attackLeader = electLeader(ctx, war.attackers, (x) => power(ctx, x));
@@ -139,6 +146,7 @@ export function declareWar(ctx: Ctx, a: CountryId, t0: CountryId, cause: Cause):
   const { w } = ctx;
   if (!canDeclare(ctx, a, t0)) return { ok: false, text: `${fn(ctx, t0)}には宣戦できない` };
   const t = cs(ctx, t0).overlord ?? t0;
+  const raw = rawness(ctx, a, t);
   // 参加の判定は 1 国 1 度だけ。防衛側を先に決める
   const defenders: CountryId[] = [];
   const addDef = (x: CountryId): void => {
@@ -183,6 +191,18 @@ export function declareWar(ctx: Ctx, a: CountryId, t0: CountryId, cause: Cause):
   dropPacts(ctx);
 
   for (const x of defenders) if (!before.includes(x)) addMorale(ctx, x, K.DEFEND_MORALE);
+  if (raw > 0) {
+    const until = w.day + K.RAW_DAYS;
+    for (const x of [...attackers, ...defenders]) {
+      if (before.includes(x) || !def(ctx, x).major) continue;
+      const push = (key: 'attack' | 'defense', pct: number, label: string): void => {
+        cs(ctx, x).modifiers.push({ key, pct: Math.round(pct * raw), until, vs: null, cause: { kind: 'system', id: 'raw', label, playId: null } });
+      };
+      push('attack', attackers.includes(x) ? K.RAW_ATTACK : K.RAW_COUNTER, '準備不足の開戦');
+      push('defense', K.RAW_DEFENSE, '緊急の国境防衛');
+    }
+    addMorale(ctx, a, K.RAW_MORALE * raw);
+  }
   const s = cs(ctx, a);
   if (!isPlayer(ctx, a)) s.focus = { target: t, until: w.day + K.FOCUS_DAYS, cause: AI_CAUSE };
 

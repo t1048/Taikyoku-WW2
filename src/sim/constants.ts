@@ -90,6 +90,9 @@ export const K = {
   PROGRESS_BIAS: 1, // 初期値 0.85
   PROGRESS_MIN: -2,
   PROGRESS_MAX: 3, // 初期値 6。どの地域も最短約 33 日。大国どうしの戦争が数か月で終わらないように
+  // 設計になし: 本土が VAST_REGIONS 以上ある国（ソ連だけ）の本土は広く、占領の進みが遅い。独ソ戦が 1 年で終わらないように
+  VAST_REGIONS: 12,
+  VAST_MUL: 0.55,
   PROGRESS_IDLE: -2,
   /** 小国の足場から攻めたとき、その小国の取り分になる貢献の割合 */
   OCCUPY_MINOR: 0.4,
@@ -164,6 +167,20 @@ export const K = {
   SETTLED_EXH: 30, // 設計になし: 同じく疲弊の上限
   ALLY_ATTACK_JOIN: 0.7,
   DEFEND_MORALE: 5,
+  // 備えの足りない開戦（設計になし: 1936 年の初手の宣戦だけで列強が倒れるのを防ぐ）。
+  // 1936 年は全部、RAW_END までに 0 へ減る（AI がプレイヤーを攻めない期間と同じ）。緊張度が RAW_T 以上でも 0
+  RAW_FROM: '1937-01-01',
+  RAW_END: '1937-07-01',
+  RAW_T: 30,
+  RAW_SPAN: 10,
+  RAW_DAYS: 550,
+  /** 仕掛けた列強の攻撃と士気 */
+  RAW_ATTACK: -40,
+  RAW_MORALE: -10,
+  /** 巻き込まれた列強の攻撃。攻め返しても、すぐには崩せない */
+  RAW_COUNTER: -60,
+  /** 両側の列強の守り */
+  RAW_DEFENSE: 150,
   GUARANTEE_BASE: 25, // 初期値 35
   GUARANTEE_TENSION: 0.45,
   /** 攻め手と停戦・不可侵の期間中の保障国が動く割合 */

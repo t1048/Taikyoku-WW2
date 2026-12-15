@@ -53,7 +53,7 @@ export interface CountryDef {
   id: CountryId;
   /** 例: ドイツ */
   name: string;
-  /** 見出し・狭い場所用。1〜3 文字。例: 独 */
+  /** 見出し・狭い場所用。列強は 1 文字（例: 独）、小国は 1〜5 文字（略すと分かりにくい国は正式名。例: ブルガリア） */
   short: string;
   /** #rrggbb */
   color: string;

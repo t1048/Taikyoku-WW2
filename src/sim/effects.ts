@@ -11,15 +11,15 @@ import {
   allianceChance, coupChance, demandChance, doAlliance, doCoup, doDemand, doPact, doWhitePeace, napChance, powerRatio, whiteChance,
 } from './diplomacy.ts';
 import { reach } from './field.ts';
-import { blocOf, canDeclare, declareWar, guarantorsOf, joinWar, joinableWar } from './war.ts';
+import { blocOf, canDeclare, declareWar, guarantorsOf, joinWar, joinableWar, rawness } from './war.ts';
 
 export const MOD_NAME: Record<ModKey, string> = {
-  industry: '工業', armyProd: '陸軍の生産', navyProd: '海軍の生産', airProd: '航空の生産', manpower: '人的資源', attack: '攻撃', defense: '防御',
-  inflict: '敵に与える損失', supply: '補給', depth: '縦深', navalPower: '海軍力', landing: '上陸', moraleRegen: '士気の回復', exhaustion: '疲弊の増え方',
+  industry: '工業', armyProd: '陸軍の生産', navyProd: '海軍の生産', airProd: '空軍の生産', manpower: '兵に出せる人口', attack: '攻撃', defense: '防御',
+  inflict: '敵に与える損失', supply: '補給', depth: '縦深', navalPower: '海軍力', landing: '上陸', moraleRegen: '士気の回復', exhaustion: '戦争の疲れの増え方',
   occupation: '占領地の工業', diplomacy: '外交',
 };
 const STAT_NAME: Record<StatKey, string> = {
-  army: '陸軍', navy: '海軍', air: '航空', manpower: '人的資源', morale: '士気', exhaustion: '疲弊', mobilization: '動員', industry: '工業', quality: '兵の質',
+  army: '陸軍', navy: '海軍', air: '空軍', manpower: '兵に出せる人口', morale: '士気', exhaustion: '戦争の疲れ', mobilization: '動員', industry: '工業', quality: '兵の質',
 };
 const sign = (v: number): string => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '±0');
 
@@ -144,6 +144,7 @@ export function preview(ctx: Ctx, by: CountryId, t: CountryId, effects: SimEffec
   const setChance = (p: number): void => { if (out.chance === null) out.chance = p; };
   const checkFront = (): void => {
     const r = reach(ctx, by, t);
+    // 画面（src/ui）が「接する前線がない」「制海権がなく」の文言で、軍の届かない国を畳む。この 2 つは変えない
     if (r === 'none') alone('接する前線がない。攻勢は届かない');
     if (r === 'blocked') alone('制海権がなく、上陸できない見込み');
   };
@@ -154,6 +155,8 @@ export function preview(ctx: Ctx, by: CountryId, t: CountryId, effects: SimEffec
         if (!canDeclare(ctx, by, t)) { alone(pactBetween(w, by, t) ? '条約の期間中で、宣戦できない' : '宣戦できない相手'); break; }
         line(ratio());
         const boss = cs(ctx, t).overlord;
+        const raw = rawness(ctx, by, boss ?? t);
+        if (raw > 0) alone(`世界がまだ平穏で、開戦の準備が足りない。1 年半の間、攻撃 −${Math.round(-K.RAW_ATTACK * raw)}%、相手の守りも固い。士気 −${Math.round(-K.RAW_MORALE * raw)}`);
         if (boss) alone(`${name}は${fn(ctx, boss)}の従属国。${fn(ctx, boss)}との戦争になる`);
         const lead = boss ?? t;
         const guards = guarantorsOf(ctx, lead, by);
@@ -161,7 +164,8 @@ export function preview(ctx: Ctx, by: CountryId, t: CountryId, effects: SimEffec
           .filter((x) => x !== t && x !== lead && x !== by && !sameFaction(w, x, by));
         if (guards.length) line(`${nameList(ctx, guards)}が参戦する見込み（独立保障）`);
         else if (friends.length) line(`${nameList(ctx, friends)}が参戦する（同盟）`);
-        if (friends.length) alone(`${nameList(ctx, friends, 2).replace(/など\d+か国$/, '')}など ${friends.length} か国が敵に回りうる`);
+        if (friends.length === 1) alone(`${fn(ctx, friends[0])}も敵に回りうる`);
+        else if (friends.length) alone(`${nameList(ctx, friends, 2).replace(/など\d+か国$/, '')}など ${friends.length} か国が敵に回りうる`);
         checkFront();
         break;
       }
