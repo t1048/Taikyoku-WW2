@@ -22,6 +22,13 @@ const MAX_DOCTRINES = 6;
 const RARITY_WEIGHT = { basic: 3, common: 4, rare: 1 } as const;
 
 /** Run に足す補助項目（JSON 化できる数だけ。型契約の外だが Run は C の持ち物なので追加してよい） */
+/** 解放後に一度でも年次改革の候補に出た稀カード（周回をまたぐので Profile に置く） */
+type ProfileX = Profile & { offered?: CardId[] };
+/** これ以上持ちこたえて敗れたら、歴史点は最低 DEFEAT_FLOOR */
+const HOLD_OUT_DAYS = dateToDay('1939-01-01');
+const DEFEAT_FLOOR = 30;
+/** 敗戦の時に数える「果たした指示」の上限 */
+const MAX_ORDER_POINTS = 20;
 type RunX = Run & { peaceDay?: number; defSeen?: number; endDay?: number };
 
 const NO_TARGET_REASON: Record<TargetRule, string> = {
@@ -48,6 +55,12 @@ function store(): StoreLike | null {
     const s = (globalThis as unknown as { localStorage?: StoreLike }).localStorage;
     return s ?? null;
   } catch { return null; }
+}
+
+/** その札を使うと始まる戦争の種類。main.ts が画面へ渡す（宣戦の確認用） */
+export function warKind(id: CardId): 'declareWar' | 'joinWar' | null {
+  const effects = [...CARDS, ...STANDING].find((c) => c.id === id)?.effects ?? [];
+  return effects.some((e) => e.t === 'declareWar') ? 'declareWar' : effects.some((e) => e.t === 'joinWar') ? 'joinWar' : null;
 }
 
 export function createCards(sim: SimApi, data: GameData): CardsApi {
@@ -115,18 +128,19 @@ export function createCards(sim: SimApi, data: GameData): CardsApi {
   }
 
   // ───────── 解放・プロフィール ─────────
-  function loadProfile(): Profile {
-    const fresh: Profile = { v: 1, points: 0, runs: 0, wins: 0, best: {} };
+  function loadProfile(): ProfileX {
+    const fresh: ProfileX = { v: 1, points: 0, runs: 0, wins: 0, best: {} };
     try {
       const raw = store()?.getItem(PROFILE_KEY);
       if (!raw) return fresh;
-      const p = JSON.parse(raw) as Partial<Profile> | null;
+      const p = JSON.parse(raw) as Partial<ProfileX> | null;
       if (!p || p.v !== 1 || typeof p.points !== 'number' || !Number.isFinite(p.points)) return fresh;
       return {
         v: 1, points: Math.max(0, p.points),
         runs: typeof p.runs === 'number' ? p.runs : 0,
         wins: typeof p.wins === 'number' ? p.wins : 0,
         best: p.best && typeof p.best === 'object' ? p.best : {},
+        offered: Array.isArray(p.offered) ? p.offered.filter((x) => cardMap.has(x)) : [],
       };
     } catch { return fresh; }
   }
@@ -210,6 +224,9 @@ export function createCards(sim: SimApi, data: GameData): CardsApi {
       if (run.seenEvents.includes(e.id)) continue;
       if (!e.conds.every((c) => condOk(w, c))) continue;
       if (e.target && w.countries[e.target]?.status !== 'active') continue;
+      // 停戦中などで宣戦できない相手との「開戦」は出さない
+      if (e.target && e.choices.some((c) => c.effects.some((x) => x.t === 'declareWar'))
+        && !sim.validTargets(w, w.player, 'attackable').includes(e.target)) continue;
       if (nextRandom(run) * 100 < e.chance) {
         run.seenEvents.push(e.id);
         return { p: 'event', event: e.id, target: e.target };
@@ -231,16 +248,26 @@ export function createCards(sim: SimApi, data: GameData): CardsApi {
 
   function pickReform(s: Session): Prompt {
     const { run } = s;
-    const { cards } = unlockedSets(loadProfile().points);
-    let pool = CARDS.filter((c) => cards.has(c.id));
+    const profile = loadProfile();
+    const { cards } = unlockedSets(profile.points);
+    // 解放してからまだ候補に出ていない稀カードを 1 枚、最後の枠に必ず入れる
+    const offered = profile.offered ?? [];
+    const fresh = UNLOCKS.flatMap((u) => u.cards).find((id) => cards.has(id) && cardMap.get(id)?.rarity === 'rare' && !offered.includes(id));
+    let pool = CARDS.filter((c) => cards.has(c.id) && c.id !== fresh);
     const options: CardId[] = [];
-    while (options.length < 3 && pool.length) {
+    while (options.length < (fresh ? 2 : 3) && pool.length) {
       const total = pool.reduce((a, c) => a + RARITY_WEIGHT[c.rarity], 0);
       let r = nextRandom(run) * total;
       let pick = pool[pool.length - 1];
       for (const c of pool) { r -= RARITY_WEIGHT[c.rarity]; if (r < 0) { pick = c; break; } }
       options.push(pick.id);
       pool = pool.filter((c) => c.id !== pick.id);
+    }
+    if (fresh) options.push(fresh);
+    const shown = options.filter((id) => lockedCards.has(id) && cardMap.get(id)?.rarity === 'rare' && !offered.includes(id));
+    if (shown.length) {
+      const next: ProfileX = { ...profile, offered: [...offered, ...shown] };
+      saveProfile(next);
     }
     return { p: 'reform', addOptions: options };
   }
@@ -615,7 +642,7 @@ export function createCards(sim: SimApi, data: GameData): CardsApi {
   }
 
   // ───────── 得点 ─────────
-  function computeLines(s: Session): { lines: ScoreLine[]; raw: number; outcome: RunResult['outcome'] } {
+  function computeLines(s: Session): { lines: ScoreLine[]; raw: number; floor: number; outcome: RunResult['outcome'] } {
     const { world: w } = s;
     const run = s.run as RunX;
     const defeated = run.phase === 'observing' || w.end?.reason === 'playerDefeated';
@@ -632,22 +659,31 @@ export function createCards(sim: SimApi, data: GameData): CardsApi {
     const km = majorsDefeated(w);
     if (km) lines.push({ label: `敗戦させた列強（${km} か国）`, points: km * 15 });
     if (run.peaceTotal) lines.push({ label: `平和だった四半期（${run.peaceTotal}）`, points: run.peaceTotal });
-    if (defeated) lines.push({ label: '敗戦', points: -20 });
+    if (defeated) {
+      // 敗れても、持ちこたえた時間と指示は残る
+      const quarters = Math.floor((endDay + 1) / 91.3);
+      const orders = Math.min(MAX_ORDER_POINTS, run.history.filter((p) => p.outcomes.some((o) => o.ok)).length);
+      if (quarters) lines.push({ label: `持ちこたえた四半期（${quarters}）`, points: quarters });
+      if (orders) lines.push({ label: '果たした指示（1 回 1 点、20 点まで）', points: orders });
+      lines.push({ label: '敗戦', points: -20 });
+    }
     const raw = lines.reduce((a, l) => a + l.points, 0);
     const outcome = run.victoryDay !== null ? 'victory' : defeated ? 'defeat' : 'survived';
-    return { lines, raw, outcome };
+    return { lines, raw, floor: defeated && endDay >= HOLD_OUT_DAYS ? DEFEAT_FLOOR : 0, outcome };
   }
 
   function finish(s: Session): RunResult {
     const run = s.run;
-    const { lines, raw, outcome } = computeLines(s);
+    const { lines, raw, floor, outcome } = computeLines(s);
     const diff = DIFFICULTIES.find((d) => d.id === s.world.difficulty) ?? DIFFICULTIES[1];
-    const total = Math.max(0, Math.round(raw * diff.scoreMul));
-    if (diff.scoreMul !== 1 || total !== raw) lines.push({ label: `難易度「${diff.name}」の倍率 ×${diff.scoreMul}`, points: total - raw });
+    const scaled = Math.round(raw * diff.scoreMul);
+    const total = Math.max(floor, scaled);
+    if (scaled !== raw) lines.push({ label: `難易度「${diff.name}」の倍率 ×${diff.scoreMul}`, points: scaled - raw });
+    if (total !== scaled) lines.push({ label: floor ? `3 年以上持ちこたえた（最低 ${floor} 点）` : '0 点を下回らない', points: total - scaled });
     const before = loadProfile();
     if (run.scored) return { outcome, lines, total, before, after: before, newUnlocks: [] };
-    const after: Profile = {
-      v: 1, points: before.points + total, runs: before.runs + 1, wins: before.wins + (outcome === 'victory' ? 1 : 0),
+    const after: ProfileX = {
+      ...before, v: 1, points: before.points + total, runs: before.runs + 1, wins: before.wins + (outcome === 'victory' ? 1 : 0),
       best: { ...before.best, [run.nation]: Math.max(before.best[run.nation] ?? 0, total) },
     };
     saveProfile(after);

@@ -1,4 +1,4 @@
-import type { CardsApi, CountryId, GameData, PlayableId, RunResult, Session, SimApi } from '../types.ts';
+import type { CardId, CardsApi, CountryId, GameData, PlayableId, RunResult, Session, SimApi } from '../types.ts';
 import type { ChartsApi, CreateMapView, MapHover, MapView } from './mapApi.ts';
 import { fill, h } from './dom.ts';
 import { runErrorPanel } from './failure.ts';
@@ -18,6 +18,8 @@ export interface Modules {
   cards: CardsApi;
   createMapView: CreateMapView;
   charts: ChartsApi;
+  /** その札を使うと始まる戦争の種類（効果型から） */
+  warKind(id: CardId): 'declareWar' | 'joinWar' | null;
 }
 
 export interface Screen {
@@ -43,6 +45,7 @@ export class App {
   readonly sim: SimApi;
   readonly cards: CardsApi;
   readonly charts: ChartsApi;
+  readonly warKind: Modules['warKind'];
   readonly names: Names;
   readonly settings: Settings;
   readonly sound: Sound;
@@ -67,6 +70,7 @@ export class App {
     this.sim = m.sim;
     this.cards = m.cards;
     this.charts = m.charts;
+    this.warKind = m.warKind;
     this.names = new Names(m.data);
     this.settings = loadSettings();
     this.sound = new Sound(this.settings);

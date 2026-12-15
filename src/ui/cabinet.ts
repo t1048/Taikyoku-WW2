@@ -1,12 +1,16 @@
 import type { ActionResult, Cabinet, CardInst, CardRef, CardText, CountryId, Prompt, PromptAnswer, ReportLine, TargetPreview } from '../types.ts';
 import type { GameScreen } from './game.ts';
-import { fill, h } from './dom.ts';
+import { fill, h, keepParens } from './dom.ts';
 import { KIND_COLOR, KIND_LABEL, num, quarterName, quietLine, RULE_LABEL, signed } from './format.ts';
 import { goalList } from './hud.ts';
 
 type Tab = 'hand' | 'standing';
 type ReformAct = 'add' | 'upgrade' | 'remove' | 'skip';
-interface Selection { ref: CardRef; text: CardText; targets: { id: CountryId; pre: TargetPreview }[] }
+interface Target { id: CountryId; pre: TargetPreview; far: boolean }
+interface Selection { ref: CardRef; text: CardText; war: 'declareWar' | 'joinWar' | null; targets: Target[]; showFar: boolean }
+
+/** 今の軍では届かない相手か（B の見込みの注意。simulation.md の previewTarget） */
+const isFar = (p: TargetPreview): boolean => p.warnings.some((x) => x.includes('接する前線がない') || x.includes('制海権がなく'));
 
 const sameRef = (a: CardRef, b: CardRef): boolean =>
   a.from === 'hand' ? b.from === 'hand' && a.uid === b.uid : b.from === 'standing' && a.id === b.id;
@@ -211,6 +215,8 @@ export class CabinetView {
     g.app.sound.play('decide');
     const r = g.app.cards.answerPrompt(g.session, a);
     if (r.message) this.notes.push({ ok: r.ok, text: r.message });
+    // うまくいかなかった効果は、結びの文とは別に出す
+    for (const o of r.outcomes) if (!o.ok) this.notes.push({ ok: false, text: o.text });
     this.reformAct = 'add';
     this.reformPick = null;
     this.after(r);
@@ -229,33 +235,57 @@ export class CabinetView {
   private choose(ref: CardRef, text: CardText, ids: CountryId[]): void {
     const { app, session } = this.g;
     const order = new Map(app.sim.ranking(session.world).map((x, i) => [x.id, i]));
-    const targets = [...ids].sort((a, b) => (order.get(a) ?? 99) - (order.get(b) ?? 99))
-      .map((id) => ({ id, pre: app.cards.previewPlay(session, ref, id) }));
-    this.sel = { ref, text, targets };
+    const me = session.run.nation;
+    // 交戦中 → 仲の悪い国 → そのほか。同じ組の中は国力順
+    const group = (id: CountryId): number => app.sim.atWar(session.world, me, id) ? 0 : app.sim.countryView(session.world, id).relation <= -15 ? 1 : 2;
+    const rank = new Map(ids.map((id) => [id, group(id) * 100 + (order.get(id) ?? 99)]));
+    const targets = [...ids].sort((a, b) => rank.get(a)! - rank.get(b)!)
+      .map((id) => { const pre = app.cards.previewPlay(session, ref, id); return { id, pre, far: isFar(pre) }; });
+    const near = targets.filter((t) => !t.far).map((t) => t.id);
+    const card = ref.from === 'standing' ? ref.id : this.cab.hand.find((c) => c.uid === ref.uid)!.id;
+    // 届く国が 1 つもなければ、畳まずに見せる
+    this.sel = { ref, text, war: app.warKind(card), targets, showFar: near.length === 0 };
     this.hovered = null;
     this.confirming = null;
-    app.map.setTargets(ids, KIND_COLOR[text.kind]);
-    app.map.focusCountries(ids.length <= 8 ? [session.run.nation, ...ids] : [], true);
+    const lit = near.length ? near : ids;
+    app.map.setTargets(lit, KIND_COLOR[text.kind]);
+    app.map.focusCountries(lit.length <= 12 ? [me, ...lit] : [], true);
     this.render();
   }
 
   private renderTargets(sel: Selection): void {
     const { names } = this.g.app;
+    const near = sel.targets.filter((t) => !t.far), far = sel.targets.filter((t) => t.far);
+    const row = ({ id, pre }: Target): HTMLElement => {
+      const ratio = pre.lines.find((l) => l.includes('戦力比'));
+      return h('button.target-row', {
+        'data-id': id,
+        onmouseenter: () => this.hover(id), onfocus: () => this.hover(id), onclick: () => this.pick(id),
+      }, h('i.swatch', { style: `background:${names.color(id)}` }), h('b', null, names.name(id)),
+      ratio && h('small', null, ratio),
+      pre.chance !== null && h('em', null, `成功 ${Math.round(pre.chance)}%`),
+      pre.warnings.length > 0 && h('i.warn', { title: pre.warnings.join('\n') }, '注意'));
+    };
+    const fold: HTMLDetailsElement | false = far.length > 0 && h('details.far', { open: sel.showFar, ontoggle: () => this.toggleFar(fold && fold.open) },
+      h('summary', null, `軍が届かない国（${far.length}）`), far.map(row));
     fill(this.g.side,
       h('div.target-top', null,
-        h('header', null, h('small', null, `相手: ${RULE_LABEL[sel.text.target]}`), h('h2', null, `候補 ${sel.targets.length} か国`)),
-        h('div.target-list', null, sel.targets.map(({ id, pre }) => {
-          const ratio = pre.lines.find((l) => l.includes('戦力比'));
-          return h('button.target-row', {
-            'data-id': id,
-            onmouseenter: () => this.hover(id), onfocus: () => this.hover(id), onclick: () => this.pick(id),
-          }, h('i.swatch', { style: `background:${names.color(id)}` }), h('b', null, names.name(id)),
-          ratio && h('small', null, ratio),
-          pre.chance !== null && h('em', null, `成功 ${Math.round(pre.chance)}%`),
-          pre.warnings.length > 0 && h('i.warn', { title: pre.warnings.join('\n') }, '注意'));
-        }))),
+        h('header', null, h('small', null, `相手: ${RULE_LABEL[sel.text.target]}`),
+          h('h2', null, far.length && near.length ? `軍が届く国 ${near.length} か国` : `候補 ${sel.targets.length} か国`)),
+        h('div.target-list', null, near.map(row), fold)),
       this.detail);
     this.renderDetail();
+  }
+
+  /** 届かない国の一覧を開いている間は、地図でも明るくする */
+  private toggleFar(open: boolean): void {
+    const { sel } = this;
+    if (!sel || sel.showFar === open) return;
+    sel.showFar = open;
+    const { map } = this.g.app;
+    const ids = sel.targets.filter((t) => open || !t.far).map((t) => t.id);
+    map.setTargets(ids.length ? ids : sel.targets.map((t) => t.id), KIND_COLOR[sel.text.kind]);
+    if (open) map.focusCountries([], true);
   }
 
   private renderDetail(): void {
@@ -270,7 +300,7 @@ export class CabinetView {
       fill(this.detail, h('p.mute', null, '国に触れると、ここに見込みが出ます。'));
       return;
     }
-    const joining = sel.text.target === 'friendAtWar';
+    const joining = sel.war === 'joinWar';
     const asking = this.confirming !== null;
     fill(this.detail,
       h('div.detail-head', null,
@@ -315,9 +345,7 @@ export class CabinetView {
   /** この札をこの国に使うと、新しい戦争に入るか */
   private startsWar(sel: Selection, id: CountryId): boolean {
     const { world, run } = this.g.session;
-    return ['attackable', 'enemyOrAttackable', 'friendAtWar'].includes(sel.text.target)
-      && sel.text.lines.some((l) => /宣戦|参戦/.test(l))
-      && !this.g.app.sim.atWar(world, run.nation, id);
+    return sel.war !== null && !this.g.app.sim.atWar(world, run.nation, id);
   }
 
   private commit(id: CountryId): void {
@@ -372,7 +400,7 @@ export class CabinetView {
     const lead = this.cab.leadership, max = Math.max(this.cab.leadershipMax, lead);
     fill(g.bottom,
       h('div.side-tabs', { role: 'tablist' }, tab('hand', '手札', `${this.cab.hand.length} 枚`), tab('standing', '常備', 'いつでも使える', mark ? 'mark' : '')),
-      h('div.cards', { cls: items.length > 7 ? 'scroll' : '', style: `--w:${width}px` },
+      h('div.cards', { cls: `${items.length > 5 ? 'slim' : ''} ${items.length > 7 ? 'scroll' : ''}`, style: `--w:${width}px` },
         items.length === 0 && h('p.mute.no-cards', null, '手札を使い切りました。指導力が残っていれば「常備」の札を使えます。'),
         items.map((x, i) => this.cardEl(x.ref, x.text, i))),
       h('div.end-box', null,
@@ -404,7 +432,7 @@ export class CabinetView {
     h('span.card-band', null, KIND_LABEL[t.kind], h('kbd', null, 'QWERT'[index] ?? '')),
     h('span.card-cost', { title: '費用（指導力）' }, String(t.cost)),
     h('b.card-name', null, t.name),
-    h('span.card-lines', null, t.lines.map((l) => h('span', null, l))),
+    h('span.card-lines', null, t.lines.map((l) => h('span', null, keepParens(l)))),
     h('span.card-foot', null, t.target === 'none' ? '押すとすぐ使う' : `相手: ${RULE_LABEL[t.target]}`));
     return el;
   }

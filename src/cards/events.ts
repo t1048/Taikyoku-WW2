@@ -82,7 +82,7 @@ export const EVENTS: EventDef[] = [
   },
   {
     id: 'ev_oil', title: '石油の禁輸', body: '輸入が止まる。備蓄は長くもたない。',
-    conds: [player('JPN'), date('1940-07', '1942-12'), { c: 'tension', min: 45 }, { c: 'active', id: 'USA' }], chance: 70, target: 'USA', defaultChoice: 1,
+    conds: [player('JPN'), date('1940-07', '1942-12'), { c: 'tension', min: 45 }, { c: 'active', id: 'USA' }, { c: 'warBetween', a: 'JPN', b: 'USA', is: false }], chance: 70, target: 'USA', defaultChoice: 1,
     choices: [
       { text: '南へ活路を求める', effects: [sm('navalPower', 20, 365), sm('landing', 25, 365), tension(4)], result: '艦隊は資源のある南へ向かう準備を始めた。世界は緊張している。' },
       { text: '節約でしのぐ', effects: [sm('industry', -8, 365), rel(15)], result: '消費を切り詰めた。工場の稼働は落ちたが、交渉の道は残った。' },

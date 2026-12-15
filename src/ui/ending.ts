@@ -1,4 +1,4 @@
-import type { RunResult, Session } from '../types.ts';
+import type { RunResult, Session, World } from '../types.ts';
 import type { App, Screen } from './app.ts';
 import { chronicleList, historyList, tabbed } from './chronicle.ts';
 import { h, setText } from './dom.ts';
@@ -7,6 +7,11 @@ import { fmtDate, signed } from './format.ts';
 const OUTCOME = { victory: '勝利', survived: '存続', defeat: '敗戦' } as const;
 /** 再生にかける秒数 */
 const REPLAY_SEC = 24;
+
+function defeatText(w: World): string {
+  const d = w.defeated.find((x) => x.country === w.player);
+  return d ? `${fmtDate(d.day)}、国は敗れた。` : w.end?.text ?? '国は敗れた。';
+}
 
 export function endingScreen(app: App, s: Session, r: RunResult): Screen {
   const { map, sim, names, data } = app;
@@ -55,8 +60,9 @@ export function endingScreen(app: App, s: Session, r: RunResult): Screen {
     r.newUnlocks.length ? h('ul', null, r.newUnlocks.map((u) => h('li', null, u.text))) : h('p.mute', null, '今回はありません。'));
   const epilogue = (): HTMLElement => h('div.epilogue', null, sim.epilogue(w).map((e) => h('div', null, h('h3', null, e.title), h('p', null, e.text))));
 
-  const defeated = w.end?.reason === 'playerDefeated';
-  const summary = defeated ? w.end!.text : r.outcome === 'victory' ? '掲げた 3 つの目標をすべて果たした。' : `${fmtDate(lastDay)}まで国を保った。`;
+  // 観戦で年末まで進むと world.end は timeUp に変わるので、得点を数えた時の結果で見る
+  const defeated = r.outcome === 'defeat';
+  const summary = defeated ? defeatText(w) : r.outcome === 'victory' ? '掲げた 3 つの目標をすべて果たした。' : `${fmtDate(lastDay)}まで国を保った。`;
   const majors = data.countries.filter((c) => c.major).map((c) => c.id);
 
   const el = h('div.ending-screen', null,
@@ -75,7 +81,7 @@ export function endingScreen(app: App, s: Session, r: RunResult): Screen {
         { label: 'あなたの指示', make: () => historyList(app, s) },
       ]),
       h('footer', null,
-        defeated && s.run.phase === 'playing' && h('button.btn.wide-btn', { onclick: () => app.observe() }, 'この後の世界を眺める'),
+        w.end?.reason === 'playerDefeated' && s.run.phase === 'playing' && h('button.btn.wide-btn', { onclick: () => app.observe() }, 'この後の世界を眺める'),
         h('button.btn', { onclick: () => app.toNation(me, w.seed) }, '同じ seed でもう一度'),
         h('button.btn.primary', { onclick: () => app.toNation() }, '別の国で'),
         h('button.btn', { onclick: () => app.toTitle() }, 'タイトルへ'))));

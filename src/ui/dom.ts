@@ -38,3 +38,8 @@ export function fill(el: Element, ...children: (Child | Child[])[]): void {
 export function setText(el: Element, s: string): void {
   if (el.textContent !== s) el.textContent = s;
 }
+
+/** 短い（…）の途中で折り返さない */
+export function keepParens(s: string): Child[] {
+  return s.split(/(（[^（）]{1,8}）)/).map((x) => (x.startsWith('（') && x.length <= 10 ? h('span.keep', null, x) : x));
+}

@@ -15,8 +15,8 @@ export function showBootError(root: HTMLElement, e: unknown): void {
 export function runErrorPanel(canResume: boolean, onResume: () => void, onTitle: () => void): HTMLElement {
   return h('div.failure', { role: 'alertdialog' },
     h('h1', null, '記録に乱れがありました'),
-    h('p', null, canResume ? '最後の閣議から再開できます。' : '再開できる記録が見つかりませんでした。'),
+    h('p', null, canResume ? '最後に閣議を閉じた時点から再開できます。' : '再開できる記録が見つかりませんでした。'),
     h('div.row', null,
-      canResume && h('button.btn.primary', { onclick: onResume }, '閣議から再開'),
+      canResume && h('button.btn.primary', { onclick: onResume }, '再開する'),
       h('button.btn', { onclick: onTitle }, 'タイトルへ')));
 }

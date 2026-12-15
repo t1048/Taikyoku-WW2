@@ -19,7 +19,7 @@ export function menuOverlay(app: App, game: GameScreen | null): void {
     item('この作品について', () => openAbout(app)),
     canEnd && item('ここで終える（結末へ）', () => app.confirm('ここで終えますか', 'この周回を締めくくり、歴史点を数えます。続きは遊べません。', '終える', () => app.finish())),
     s?.run.phase === 'observing' ? item('結末に戻る', () => app.finish())
-      : s && item('タイトルへ', () => app.confirm('タイトルへ戻りますか', '「続きから」で、最後の閣議か講和の時点から再開できます。', '戻る', () => app.toTitle()))));
+      : s && item('タイトルへ', () => app.confirm('タイトルへ戻りますか', '「続きから」で、最後に閣議を閉じた時点から再開できます。閣議や講和の最中なら、決めたところまで残ります。', '戻る', () => app.toTitle()))));
 }
 
 export function openSettings(app: App): void {

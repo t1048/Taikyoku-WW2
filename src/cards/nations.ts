@@ -61,7 +61,7 @@ export const NATIONS: Record<PlayableId, NationSetup> = {
     traits: [trait('巨大な工業', pm('industry', 5)), trait('遠い戦争', pm('moraleRegen', -20))],
     deck: expand('factory×2 aircraft×2 ships×2 goodwill×2 alliance guarantee speech offensive'),
     goals: [
-      { id: 'g_usa_1', text: '民主主義の仲間：陣営と傀儡で 6 か国', check: { g: 'allies', n: 6 } },
+      { id: 'g_usa_1', text: '民主主義の仲間：陣営と傀儡で 9 か国', check: { g: 'allies', n: 9 } },
       { id: 'g_usa_2', text: '敵対する列強を 2 つ敗戦させる', check: { g: 'defeatMajors', n: 2 } },
       { id: 'g_usa_3', text: '1946 年元日に国力 1 位', check: { g: 'rankAt', rank: 1, date: '1946-01-01' } },
     ],

@@ -5,7 +5,7 @@ import { showBootError } from './ui/failure.ts';
 const root = document.getElementById('app')!;
 
 async function boot(): Promise<void> {
-  const [{ gameData }, { createSim }, { createCards }, { createMapView }, { charts }] = await Promise.all([
+  const [{ gameData }, { createSim }, { createCards, warKind }, { createMapView }, { charts }] = await Promise.all([
     import('./data/index.ts'),
     import('./sim/index.ts'),
     import('./cards/index.ts'),
@@ -13,7 +13,7 @@ async function boot(): Promise<void> {
     import('./ui/charts.ts'),
   ]);
   const sim = createSim(gameData);
-  startApp(root, { data: gameData, sim, cards: createCards(sim, gameData), createMapView, charts });
+  startApp(root, { data: gameData, sim, cards: createCards(sim, gameData), createMapView, charts, warKind });
 }
 
 boot().catch((e: unknown) => showBootError(root, e));

@@ -13,12 +13,6 @@ function pre(who: Who): string {
   return '';
 }
 
-function prePeriod(who: Who): string {
-  if (who === 'target') return '対象国の';
-  if (who === 'allies') return '同盟国の';
-  return '自国の';
-}
-
 export const MOD_LABEL: Record<ModKey, string> = {
   industry: '工業',
   armyProd: '陸軍の生産',
@@ -27,11 +21,11 @@ export const MOD_LABEL: Record<ModKey, string> = {
   manpower: '兵に出せる人口',
   attack: '攻撃',
   defense: '防御',
-  inflict: '自軍が敵に与える損害',
+  inflict: '敵に与える損害',
   supply: '補給',
-  depth: '縦深（奥地で敵の補給を削る力）',
+  depth: '縦深（奥地で敵の補給を削る）',
   navalPower: '海軍力',
-  landing: '上陸作戦の攻撃',
+  landing: '上陸の攻撃',
   moraleRegen: '士気の回復力',
   exhaustion: '疲弊の増え方',
   occupation: '占領地の工業',
@@ -48,14 +42,14 @@ const UNIT_LABEL: Partial<Record<StatKey, string>> = {
 const ADD_LABEL: Partial<Record<StatKey, string>> = {
   morale: '士気',
   exhaustion: '戦争の疲れ',
-  mobilization: '動員の進み具合',
+  mobilization: '動員',
   industry: '工業',
   quality: '兵の質',
 };
 
 function years(days: number): string {
-  if (days >= 365 && days % 365 === 0) return `${days / 365} 年`;
-  return `${days} 日`;
+  if (days >= 365 && days % 365 === 0) return `${days / 365}年`;
+  return `${days}日`;
 }
 
 /** 効果 1 つを 1 行にする。cardName は gainCard 用 */
@@ -74,24 +68,24 @@ export function effectLine(e: Effect, cardName?: (id: string) => string): string
       return `${p}${label} ${sgn(v)}`;
     }
     case 'mod':
-      return `${e.mod === 'inflict' && e.who === 'self' ? '' : prePeriod(e.who)}${MOD_LABEL[e.mod]} ${sgn(e.pct)}%（${years(e.days)}）`;
+      return `${pre(e.who)}${MOD_LABEL[e.mod]} ${sgn(e.pct)}%（${years(e.days)}）`;
     case 'offensive':
-      return `対象国への攻勢を最優先にし、攻撃 ${sgn(e.pct)}%（${years(e.days)}）`;
+      return `対象国へ攻勢をかけ、攻撃 ${sgn(e.pct)}%（${years(e.days)}）`;
     case 'declareWar':
-      return '交戦していなければ宣戦布告する';
+      return '未交戦なら宣戦布告する';
     case 'joinWar':
       return '対象国の側に立って参戦する';
     case 'whitePeace':
-      return `停戦を持ちかける（基礎の成功率 ${e.base}%。戦況と疲れで変わる）`;
+      return `停戦を持ちかける（成功率の基礎 ${e.base}%。戦況と疲れで変化）`;
     case 'alliance':
-      return `同盟を申し込む（基礎の成功率 ${e.base}%。相手との関係で変わる）`;
+      return `同盟を申し込む（成功率の基礎 ${e.base}%。関係で変化）`;
     case 'demand':
-      return `領土を要求する（基礎の成功率 ${e.base}%。断られると関係が悪くなる）`;
+      return `領土を要求する（成功率の基礎 ${e.base}%。断られると関係が悪化）`;
     case 'coup':
-      return `政変を仕掛け、相手を自国寄りの政権にする（基礎の成功率 ${e.base}%。失敗すると関係が悪くなる）`;
+      return `政変を起こし、自国寄りの政権にする（成功率の基礎 ${e.base}%。失敗で関係が悪化）`;
     case 'pact':
-      if (e.pact === 'nonAggression') return `不可侵条約を結ぶ（${years(e.days)}。基礎の成功率 ${e.base}%）`;
-      return `対象国の独立を保障する（${years(e.days)}。基礎の成功率 ${e.base}%。攻められたら参戦する約束）`;
+      if (e.pact === 'nonAggression') return `不可侵条約を結ぶ（${years(e.days)}。成功率の基礎 ${e.base}%）`;
+      return `独立を保障する（${years(e.days)}）。攻められたら参戦`;
     case 'relation':
       return `対象国との関係 ${sgn(e.add)}`;
     case 'tension':
