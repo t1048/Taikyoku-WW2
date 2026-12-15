@@ -1,0 +1,23 @@
+{
+  "name": "taikyoku-ww2",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "map": "node tools/build-map.mjs"
+  },
+  "devDependencies": {
+    "d3-delaunay": "^6.0.6",
+    "polygon-clipping": "^0.15.7",
+    "topojson-client": "^3.1.0",
+    "topojson-server": "^3.0.1",
+    "topojson-simplify": "^3.0.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "world-atlas": "^2.0.2"
+  }
+}
