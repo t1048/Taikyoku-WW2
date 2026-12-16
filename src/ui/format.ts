@@ -1,5 +1,5 @@
 import type { CardKind, CountryId, GameData, NewsKind, TargetRule, World } from '../types.ts';
-import { dayToDate } from '../types.ts';
+import { dateToDay, dayToDate } from '../types.ts';
 
 export const KIND_LABEL: Record<CardKind, string> = {
   attack: '攻撃', defense: '防衛', diplomacy: '外交', industry: '工業', home: '内政', intrigue: '謀略', special: '切り札',
@@ -55,6 +55,42 @@ export function factionName(w: World, id: CountryId): string {
 /** 見出しがまだない時の 1 行 */
 export function quietLine(w: World): string {
   return w.wars.length ? `${w.wars.map((x) => x.name).join('・')}が続いている。` : '世界は、まだ静かです。';
+}
+
+/** 枢軸の従属であるあいだのフランスの色。解放後は静的データの青に戻す */
+export const VICHY_COLOR = '#6e7c8a';
+
+/** スペイン内戦を地図に出す期間（両端を含む） */
+export const CIVIL_FROM = dateToDay('1936-07-18');
+export const CIVIL_TO = dateToDay('1939-03-31');
+
+/** FRA が枢軸の従属国であるあいだ */
+export function isVichy(w: World, id: CountryId): boolean {
+  if (id !== 'FRA') return false;
+  const fra = w.countries.FRA;
+  if (!fra || fra.status !== 'active' || fra.overlord === null) return false;
+  const lord = w.countries[fra.overlord];
+  return lord?.bloc === 'axis';
+}
+
+/** 画面上の国名。ヴィシーのあいだは、view がまだ書き換えていなくてもこの名にする */
+export function shownName(w: World, id: CountryId, viewName: string): string {
+  if (isVichy(w, id) && viewName !== 'ヴィシー政府') return 'ヴィシー政府';
+  return viewName;
+}
+
+export function shownColor(w: World, id: CountryId, base: string): string {
+  return isVichy(w, id) ? VICHY_COLOR : base;
+}
+
+/** マドリードとセビリアがスペインのままの内戦期間 */
+export function spainCivilWar(w: World): boolean {
+  if (w.day < CIVIL_FROM || w.day > CIVIL_TO) return false;
+  const spa = w.countries.SPA;
+  if (!spa || spa.status !== 'active') return false;
+  const madrid = w.regions.madrid;
+  const seville = w.regions.seville;
+  return !!madrid && !!seville && madrid.controller === 'SPA' && seville.controller === 'SPA';
 }
 
 /** 国と地域の名前・色 */
