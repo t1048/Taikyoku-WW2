@@ -670,7 +670,9 @@ export type Cond =
   | { c: 'morale'; min?: number; max?: number }
   | { c: 'exhaustion'; min: number }
   /** プレイヤーと同じ陣営でも交戦中でもない */
-  | { c: 'neutralToPlayer'; id: CountryId };
+  | { c: 'neutralToPlayer'; id: CountryId }
+  /** その国に宗主がいるか。国が World に無いときは満たさない */
+  | { c: 'hasOverlord'; id: CountryId; is: boolean };
 
 export interface EventChoice {
   text: string;

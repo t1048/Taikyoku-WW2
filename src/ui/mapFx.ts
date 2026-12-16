@@ -6,6 +6,9 @@ import type { MapGeom, MapState, Pt, View } from './mapGeom.ts';
 const FRONT = '#c23a20';
 const MAX_ARROWS = 24;
 const MAX_FX = 40;
+/** 内戦の火花。画面上の px。毎フレーム新しい配列は作らない */
+const SPARK_OX = [0, 6, -5];
+const SPARK_OY = [0, -4, 5];
 
 type Side = 'own' | 'enemy' | 'other';
 const SIDE_COLOR: Record<Side, string> = { own: RED, enemy: BLUE, other: '#4a443a' };
@@ -104,6 +107,9 @@ export class FxLayer {
   reduced = false;
   /** 上陸の色分け。関係を知っている map.ts が入れる */
   landingSide: (by: number) => Side = () => 'other';
+  /** スペイン内戦の火花。-1 で消す。マドリード、セビリア */
+  private civilA = -1;
+  private civilB = -1;
 
   constructor(g: MapGeom, st: MapState) {
     this.g = g;
@@ -119,9 +125,16 @@ export class FxLayer {
   /** 次のフレームも描く必要があるか */
   get moving(): boolean {
     if (this.active.length) return true;
+    if (this.civilA >= 0 && !this.reduced) return true;
     if (this.fronts.length && !this.reduced) return true;
     for (const a of this.arrows.values()) if (!a.alive || a.alpha < 1 || Math.abs(a.shown - a.target) > 0.004) return true;
     return false;
+  }
+
+  /** 内戦の火花。どちらかが -1 なら消す */
+  setCivilWar(madrid: number, seville: number): void {
+    this.civilA = madrid;
+    this.civilB = seville;
   }
 
   setFronts(views: FrontView[], rel: Relations): void {
@@ -243,7 +256,10 @@ export class FxLayer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     this.active = this.active.filter((f) => now - f.start < f.dur);
-    if (!this.active.length && !this.arrows.size && !this.fronts.length) return;
+    const civil = this.civilA >= 0 && this.civilB >= 0;
+    const busy = this.active.length > 0 || this.arrows.size > 0 || this.fronts.length > 0;
+    if (!busy && !civil) return;
+    if (!busy) { this.drawCivil(ctx, v, now); return; }
     ctx.save();
     worldTransform(ctx, v);
     ctx.beginPath();
@@ -273,6 +289,42 @@ export class FxLayer {
     ctx.restore();
     screenTransform(ctx, v);
     each('stamp', (f) => this.drawStamp(ctx, v, f, now));
+    if (civil) this.drawCivil(ctx, v, now);
+  }
+
+  /** 都市の上に小さな火花。前線の線には重ねない。4 倍では点を 1 つにする */
+  private drawCivil(ctx: CanvasRenderingContext2D, v: View, now: number): void {
+    const n = this.pace >= 4 ? 1 : SPARK_OX.length;
+    const label = v.zoom >= 1.8;
+    ctx.save();
+    screenTransform(ctx, v);
+    this.drawSpark(ctx, v, this.civilA, n, now, label);
+    this.drawSpark(ctx, v, this.civilB, n, now, false);
+    ctx.restore();
+  }
+
+  private drawSpark(ctx: CanvasRenderingContext2D, v: View, r: number, n: number, now: number, label: boolean): void {
+    const p = this.g.labels[r];
+    if (!p) return;
+    const [x, y] = toScreen(v, p);
+    ctx.fillStyle = FRONT;
+    for (let i = 0; i < n; i++) {
+      const wave = this.reduced ? 0.9 : 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(now / 260 + i * 2.2));
+      ctx.globalAlpha = wave;
+      ctx.beginPath();
+      ctx.arc(x + SPARK_OX[i]!, y + SPARK_OY[i]!, i === 0 ? 2.6 : 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (!label) return;
+    ctx.globalAlpha = 0.95;
+    ctx.font = `600 11px ${SANS}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#f6f0e2';
+    ctx.strokeText('内戦中', x, y - 7);
+    ctx.fillStyle = '#6a2c1e';
+    ctx.fillText('内戦中', x, y - 7);
   }
 
   private drawBleed(ctx: CanvasRenderingContext2D, v: View, f: Fx, t: number): void {

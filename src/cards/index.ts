@@ -186,6 +186,40 @@ export function createCards(sim: SimApi, data: GameData): CardsApi {
         if (v.puppets.includes(c.id)) return false;
         return true;
       }
+      case 'hasOverlord': {
+        const st = w.countries[c.id];
+        if (!st) return false;
+        return (st.overlord !== null) === c.is;
+      }
+    }
+  }
+
+  /** 関係の差分キー。sim の pairKey と同じ並び */
+  function pairDelta(w: World, a: CountryId, b: CountryId): number {
+    const key = a < b ? `${a}|${b}` : `${b}|${a}`;
+    return w.relations[key] ?? 0;
+  }
+  /** 援助の +35 は 30 日に 1 ずつ減る。1939 年前半に 5 以上残っていれば、送った跡がある */
+  const SPAIN_AID_LEFT = 5;
+  function franceYielded(w: World): boolean {
+    const fra = w.countries.FRA;
+    if (!fra) return false;
+    if (fra.status !== 'active') return true;
+    return condOk(w, { c: 'hasOverlord', id: 'FRA', is: true });
+  }
+  function annexed(w: World, id: CountryId): boolean {
+    const st = w.countries[id];
+    return !!st && st.status !== 'active';
+  }
+  /** 既存の Cond だけでは表せない出し分け。国が無いときは出さない */
+  function eventGate(w: World, id: string): boolean {
+    switch (id) {
+      case 'ev_spain_end': return pairDelta(w, w.player, 'SPA') >= SPAIN_AID_LEFT;
+      case 'ev_indochina':
+      case 'ev_dunkirk': return franceYielded(w);
+      case 'ev_ethiopia': return annexed(w, 'ETH');
+      case 'ev_arsenal': return sim.isAtWar(w, w.player) || w.tension >= 50;
+      default: return true;
     }
   }
 
@@ -223,6 +257,7 @@ export function createCards(sim: SimApi, data: GameData): CardsApi {
     for (const e of EVENTS) {
       if (run.seenEvents.includes(e.id)) continue;
       if (!e.conds.every((c) => condOk(w, c))) continue;
+      if (!eventGate(w, e.id)) continue;
       if (e.target && w.countries[e.target]?.status !== 'active') continue;
       // 停戦中などで宣戦できない相手との「開戦」は出さない
       if (e.target && e.choices.some((c) => c.effects.some((x) => x.t === 'declareWar'))
@@ -358,6 +393,10 @@ export function createCards(sim: SimApi, data: GameData): CardsApi {
       let res: DayResult & { outcomes: EffectOutcome[] } = { news: [], fx: [], outcomes: [] };
       const simE = ch.effects.filter(isSim);
       if (simE.length) res = sim.applyEffects(w, w.player, p.target, simE, cause);
+      // 効果の対象は 1 国だけなので、フランスとの関係はここで足す（成果の二重計上はしない）
+      if (ev.id === 'ev_ethiopia' && ans.choice === 0 && w.countries.FRA?.status === 'active' && !sim.atWar(w, w.player, 'FRA')) {
+        sim.applyEffects(w, w.player, 'FRA', [{ t: 'relation', add: -20 }], { ...cause, playId: null });
+      }
       applyRunEffects(run, ch.effects.filter((e) => !isSim(e)), cab.hand);
       const item = sim.pushNews(w, {
         kind: 'event', importance: 2, headline: ev.title, body: ch.result,
