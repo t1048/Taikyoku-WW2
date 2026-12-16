@@ -44,7 +44,7 @@ const fail = (m) => errors.push(m);
 
 // ───────── 表の基本検査 ─────────
 const countryIds = new Set(countries.map((c) => c.id));
-if (countries.length !== 56) fail(`国が 56 件でない: ${countries.length}`);
+if (countries.length !== 61) fail(`国が 61 件でない: ${countries.length}`);
 const regionIdx = new Map();
 regions.forEach((r, i) => {
   if (regionIdx.has(r.id)) fail(`地域 id が重複: ${r.id}`);

@@ -21,13 +21,14 @@
 /** 操作可能な 8 か国（= 列強） */
 export type PlayableId = 'JPN' | 'GER' | 'GBR' | 'SOV' | 'USA' | 'ITA' | 'FRA' | 'CHN';
 
-/** 全 56 か国。並び順・初期値は docs/design/simulation.md の国の表が正本 */
+/** 全 61 か国。並び順・初期値は docs/design/simulation.md の国の表が正本 */
 export type CountryId =
   | PlayableId
   | 'POL' | 'CZE' | 'AUT' | 'HUN' | 'ROM' | 'YUG' | 'BUL' | 'GRE' | 'ALB' | 'TUR' | 'SPA'
   | 'POR' | 'BEL' | 'NED' | 'SWI' | 'DEN' | 'NOR' | 'SWE' | 'FIN' | 'BAL' | 'IRE'
   | 'MAN' | 'MON' | 'SIA' | 'IRN' | 'IRQ' | 'SAU' | 'AFG'
   | 'CAN' | 'AUS' | 'NZL' | 'SAF'
+  | 'RAJ' | 'MAL' | 'DEI' | 'FIC' | 'PHI'
   | 'ETH' | 'LIB' | 'EGY'
   | 'MEX' | 'BRA' | 'ARG' | 'CHL' | 'PER' | 'COL' | 'VEN' | 'BOL' | 'PAR' | 'URU' | 'ECU' | 'CUB' | 'CAM';
 
