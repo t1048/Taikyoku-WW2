@@ -6,7 +6,7 @@ import { dayToDate } from '../types.ts';
 import { K } from './constants.ts';
 import type { Ctx, Static } from './core.ts';
 import {
-  active, cs, def, enemiesOf, factionOf, fn, homeLost, inWar, passable, puppetsOf, rdef, relation, round1,
+  active, cs, enemiesOf, factionOf, fn, homeLost, inWar, passable, puppetsOf, rdef, relation, round1,
 } from './core.ts';
 import { rankOf } from './diplomacy.ts';
 import { MOD_NAME } from './effects.ts';
@@ -21,7 +21,6 @@ export function ranking(ctx: Ctx): { id: CountryId; power: number }[] {
 export function countryView(ctx: Ctx, id: CountryId): CountryView {
   const { w } = ctx;
   const s = cs(ctx, id);
-  const d = def(ctx, id);
   const enemies = enemiesOf(ctx, id);
   let situation = '平時';
   if (s.status === 'dead') situation = '滅亡';
@@ -32,7 +31,7 @@ export function countryView(ctx: Ctx, id: CountryId): CountryView {
     else situation = enemies.length > 1 ? `${fn(ctx, main)}など ${enemies.length} か国と交戦中` : `${fn(ctx, main)}と交戦中`;
   } else if (s.overlord) situation = `${fn(ctx, s.overlord)}の従属国`;
   return {
-    id, name: d.name, status: s.status, faction: factionOf(w, id), overlord: s.overlord, puppets: puppetsOf(ctx, id), enemies,
+    id, name: fn(ctx, id), status: s.status, faction: factionOf(w, id), overlord: s.overlord, puppets: puppetsOf(ctx, id), enemies,
     industry: industryAll(ctx)[ctx.st.cIdx[id]], army: s.army, navy: s.navy, air: s.air, manpower: s.manpower, morale: s.morale, exhaustion: s.exhaustion,
     power: power(ctx, id), rank: rankOf(ctx, id), relation: relation(ctx, w.player, id), homeLost: s.status === 'active' ? homeLost(ctx, id) : 100,
     situation,
