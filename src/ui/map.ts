@@ -5,7 +5,8 @@ import type { CreateMapView, MapHover, MapInsets } from './mapApi.ts';
 import { drawBase, drawTiny } from './mapBase.ts';
 import { FxLayer } from './mapFx.ts';
 import type { Relations } from './mapFx.ts';
-import { INK, PAPER, RED, buildGeom, clamp, rebuildState, rgba, tinyRadius, toScreen, worldTransform } from './mapGeom.ts';
+import { isVichy, spainCivilWar, VICHY_COLOR } from './format.ts';
+import { INK, PAPER, RED, buildGeom, clamp, mix, rebuildState, rgba, tinyRadius, toScreen, worldTransform } from './mapGeom.ts';
 import type { MapState, Pt, View } from './mapGeom.ts';
 import { MapLabels } from './mapLabels.ts';
 
@@ -47,6 +48,14 @@ export const createMapView: CreateMapView = (o) => {
   };
   const labels = new MapLabels(geom);
   const fx = new FxLayer(geom, state);
+  const fraI = C('FRA');
+  const fraInk = fraI >= 0 ? {
+    fill: geom.ink[fraI]!.fill, edge: geom.ink[fraI]!.edge, hatch: geom.ink[fraI]!.hatch,
+    name: geom.ink[fraI]!.name, short: geom.ink[fraI]!.short,
+  } : null;
+  let fraAxis = false;
+  let civilA = -2;
+  let civilB = -2;
   const everyone = new Set(geom.countryIds.map((_, i) => i));
   rebuildState(geom, state, everyone);
   labels.rebuild(state, everyone);
@@ -393,13 +402,58 @@ export const createMapView: CreateMapView = (o) => {
   window.addEventListener('resize', resize);
   resize();
 
+  function syncVichy(world: World): void {
+    if (fraI < 0 || !fraInk) return;
+    const axis = isVichy(world, 'FRA');
+    if (axis === fraAxis) return;
+    fraAxis = axis;
+    const ink = geom.ink[fraI]!;
+    if (axis) {
+      ink.fill = mix(PAPER, VICHY_COLOR, 0.6);
+      ink.edge = mix(VICHY_COLOR, INK, 0.12);
+      ink.hatch = mix(VICHY_COLOR, INK, 0.2);
+      ink.name = 'ヴィシー政府';
+      ink.short = 'ヴィシー';
+    } else {
+      ink.fill = fraInk.fill;
+      ink.edge = fraInk.edge;
+      ink.hatch = fraInk.hatch;
+      ink.name = fraInk.name;
+      ink.short = fraInk.short;
+    }
+    labels.rebuild(state, new Set([fraI]));
+    dirtyBase = true;
+    schedule();
+  }
+
+  function syncCivil(world: World): void {
+    let a = -1;
+    let b = -1;
+    if (spainCivilWar(world)) {
+      a = geom.regionIndex.get('madrid') ?? -1;
+      b = geom.regionIndex.get('seville') ?? -1;
+      if (a < 0 || b < 0) { a = -1; b = -1; }
+    }
+    if (a === civilA && b === civilB) return;
+    civilA = a;
+    civilB = b;
+    fx.setCivilWar(a, b);
+    dirtyFx = true;
+    schedule();
+  }
+
   return {
     update(world: World, fronts: FrontView[]) {
       replay = false;
+      syncVichy(world);
+      syncCivil(world);
       apply(
         geom.regionIds.map((id) => C(world.regions[id]!.controller)),
         geom.regionIds.map((id) => C(world.regions[id]!.owner)),
-        geom.countryIds.map((id) => geom.regionIndex.get(world.countries[id].capital) ?? 0),
+        geom.countryIds.map((id) => {
+          const cap = world.countries[id]?.capital;
+          return cap ? geom.regionIndex.get(cap) ?? 0 : 0;
+        }),
       );
       hostile = new Uint8Array(n * n);
       for (const w of world.wars) for (const a of w.attackers) for (const b of w.defenders) {
@@ -409,8 +463,11 @@ export const createMapView: CreateMapView = (o) => {
       const me = geom.countryIds[state.player];
       if (me) {
         for (const f of world.factions) if (f.members.includes(me)) for (const m of f.members) allies.add(C(m));
+        const mine = world.countries[me];
         geom.countryIds.forEach((id, i) => {
-          if (world.countries[id].overlord === me || world.countries[me].overlord === id) allies.add(i);
+          const st = world.countries[id];
+          if (!st || !mine) return;
+          if (st.overlord === me || mine.overlord === id) allies.add(i);
         });
       }
       fx.setFronts(fronts, relations);

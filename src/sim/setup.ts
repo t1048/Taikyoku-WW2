@@ -86,7 +86,7 @@ export function createWorld(st: Static, o: NewWorldOptions): World {
     v: 1, seed: o.seed, rng: hashSeed(`${o.seed}|world|${o.player}|${o.difficulty}`), day: 0, player: o.player, difficulty: o.difficulty,
     tension: K.TENSION_START, fluctuations: [], countries, regions,
     factions: [
-      { id: 'allies', name: '連合国', leader: 'GBR', members: ['GBR', 'CAN', 'AUS', 'NZL', 'SAF', 'FRA', 'EGY'] },
+      { id: 'allies', name: '連合国', leader: 'GBR', members: ['GBR', 'CAN', 'AUS', 'NZL', 'SAF', 'FRA', 'EGY', ...(['RAJ', 'MAL', 'FIC'] as const).filter((id) => st.C.some((c) => c.id === id))] },
       { id: 'axis', name: '枢軸', leader: 'GER', members: ['GER'] },
       { id: 'comintern', name: 'コミンテルン', leader: 'SOV', members: ['SOV', 'MON'] },
     ],
@@ -109,6 +109,12 @@ export function createWorld(st: Static, o: NewWorldOptions): World {
   regions.mogadishu.forces.ITA = 0.05;
   regions.addis_ababa.forces.ETH = 0.85;
   countries.ITA.focus = { target: 'ETH', until: K.FOCUS_DAYS, cause: { kind: 'system', id: 'system', label: '開戦時の計画', playId: null } };
+  w.news.push({
+    id: w.nextId++, day: 0, kind: 'war', importance: 2,
+    headline: '第二次エチオピア戦争、東アフリカで激戦続く',
+    body: 'イタリアとエチオピアの軍が東アフリカの山岳でぶつかり、その戦いは欧州からも見えている。',
+    countries: ['ITA', 'ETH'], region: 'addis_ababa', cause: null,
+  });
 
   for (const p of o.passives) pushPassives(w, p.country, p.passives, p.cause);
   w.fluctuations = pickFluctuations(w);

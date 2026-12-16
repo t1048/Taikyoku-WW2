@@ -1,12 +1,67 @@
 /** 国名と地域名の置き場所を決め、重ならないように描く */
+import type { CountryId } from '../types.ts';
 import { INK, PAPER, RED, SANS, SERIF, clamp, rgba, screenTransform, tinyRadius, toScreen } from './mapGeom.ts';
 import type { MapGeom, MapState, Pt, View } from './mapGeom.ts';
 import { spacedText } from './mapBase.ts';
+
+/** 直轄植民地の飛び地。当初の宗主が支配しているときは歴史名、それ以外は「略称＋領＋地方名」 */
+interface ColonyGroup { owner: CountryId; place: string; historic: string }
+
+const COLONY_OF = new Map<string, ColonyGroup>();
+function colonyGroup(owner: CountryId, place: string, historic: string, regions: string[]): void {
+  const group: ColonyGroup = { owner, place, historic };
+  for (const id of regions) COLONY_OF.set(id, group);
+}
+colonyGroup('GBR', '東アフリカ', '英領東アフリカ', ['nairobi', 'khartoum', 'salisbury']);
+colonyGroup('GBR', '西アフリカ', '英領西アフリカ', ['lagos']);
+colonyGroup('GBR', '中東', '英領パレスチナ', ['jerusalem', 'aden']);
+colonyGroup('FRA', '北アフリカ', '仏領北アフリカ', ['algiers', 'rabat', 'tunis']);
+colonyGroup('FRA', '西アフリカ', '仏領西アフリカ', ['dakar']);
+colonyGroup('FRA', '赤道アフリカ', '仏領赤道アフリカ', ['brazzaville']);
+colonyGroup('FRA', 'シリア', '仏領シリア', ['damascus']);
+colonyGroup('FRA', 'マダガスカル', '仏領マダガスカル', ['antananarivo']);
+colonyGroup('ITA', 'リビア', '伊領リビア', ['tripoli']);
+colonyGroup('ITA', '東アフリカ', '伊領東アフリカ', ['asmara', 'mogadishu']);
+colonyGroup('BEL', 'コンゴ', '白領コンゴ', ['leopoldville']);
+colonyGroup('POR', 'アンゴラ', '葡領アンゴラ', ['luanda']);
+colonyGroup('POR', 'モザンビーク', '葡領モザンビーク', ['lourenco_marques']);
+colonyGroup('JPN', '朝鮮', '朝鮮', ['seoul']);
+colonyGroup('JPN', '台湾', '台湾', ['taipei']);
+colonyGroup('JPN', '南洋諸島', '南洋諸島', ['truk']);
+
+/** 飛び地に植民地の名を出す。複数の地方が混ざったら、数の多い方、同数なら広い地域の方 */
+function colonyLabel(g: MapGeom, part: number[], controller: number): string | null {
+  const hits: { group: ColonyGroup; i: number }[] = [];
+  for (const i of part) {
+    const group = COLONY_OF.get(g.regionIds[i]!);
+    if (group) hits.push({ group, i });
+  }
+  if (!hits.length) return null;
+  const count = new Map<ColonyGroup, number>();
+  for (const h of hits) count.set(h.group, (count.get(h.group) ?? 0) + 1);
+  let best = 0;
+  for (const n of count.values()) if (n > best) best = n;
+  const top: ColonyGroup[] = [];
+  for (const [group, n] of count) if (n === best) top.push(group);
+  let group = top[0]!;
+  if (top.length > 1) {
+    let area = -1;
+    for (const h of hits) {
+      if (!top.includes(h.group)) continue;
+      const a = g.area[h.i] ?? 0;
+      if (a > area) { area = a; group = h.group; }
+    }
+  }
+  const id = g.countryIds[controller]!;
+  return id === group.owner ? group.historic : `${g.ink[controller]!.short}領${group.place}`;
+}
 
 interface NameSpot {
   country: number;
   /** 首都のある、ひと続きの土地か */
   main: boolean;
+  /** 飛び地の植民地名。本体は null */
+  colony: string | null;
   /** 地図単位。字の中心・字の高さ・字の間（字の高さの倍数） */
   x: number;
   y: number;
@@ -19,7 +74,7 @@ interface NameSpot {
 type Box = [number, number, number, number];
 
 /** ひと続きの土地に収まる、いちばん大きい横書きの位置を格子で探す */
-function findSpot(g: MapGeom, part: number[], chars: number, old: NameSpot | undefined): Omit<NameSpot, 'country' | 'main'> {
+function findSpot(g: MapGeom, part: number[], chars: number, old: NameSpot | undefined): Omit<NameSpot, 'country' | 'main' | 'colony'> {
   const { cell, cols, rows, at } = g.grid;
   let x0 = cols, y0 = rows, x1 = 0, y1 = 0, area = 0;
   const inside = new Set(part);
@@ -104,14 +159,20 @@ export class MapLabels {
           if (st.control[n] === c && !seen.has(n)) { seen.add(n); part.push(n); }
         }
         const main = part.includes(st.capitals[c]!);
+        const colony = main ? null : colonyLabel(g, part, c);
         const near = before.find((o) => o.main === main && part.some((r) => {
           const b = g.bbox[r]!;
           return o.x >= b[0] && o.x <= b[2] && o.y >= b[1] && o.y <= b[3];
         }));
-        out.push({ country: c, main, ...findSpot(g, part, [...g.ink[c]!.name].length, near) });
+        const chars = [...(colony ?? g.ink[c]!.name)].length;
+        out.push({ country: c, main, colony, ...findSpot(g, part, chars, near) });
       });
       // 首都を失っていれば、いちばん広い土地を本体とみなす
-      if (out.length && !out.some((o) => o.main)) out.reduce((p, q) => (q.area > p.area ? q : p)).main = true;
+      if (out.length && !out.some((o) => o.main)) {
+        const body = out.reduce((p, q) => (q.area > p.area ? q : p));
+        body.main = true;
+        body.colony = null;
+      }
       this.spots[c] = out;
     }
   }
@@ -212,15 +273,17 @@ export class MapLabels {
     const ink = this.g.ink[s.country]!;
     const player = s.country === st.player && s.main;
     const natural = s.size * v.s;
-    const width = natural * (([...ink.name].length - 1) * s.gap + 1);
+    const base = s.colony ?? ink.name;
+    const width = natural * (([...base].length - 1) * s.gap + 1);
     const floor = s.main && ink.major ? 13 : 12;
-    let text = ink.name, size = Math.min(natural * 0.9, s.main ? 40 : 24), gap = s.gap;
+    let text = base, size = Math.min(natural * 0.9, s.main ? 40 : 24), gap = s.gap;
     if (size < floor) {
       size = floor;
       gap = 1.02;
       // 12px では土地に収まらないとき、少しのはみ出しまでは許し、だめなら略称にする
       const slack = s.main ? (ink.major ? 1.9 : 1.2) : 1;
       if (text.length * size > width * slack) {
+        if (s.colony) return;
         text = ink.short;
         if (text.length * size > width * slack * (ink.major ? 1.25 : 1) && !player) return;
       }

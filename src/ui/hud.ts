@@ -1,7 +1,7 @@
-import type { PlayerStats } from '../types.ts';
+import type { NewsItem, PlayerStats } from '../types.ts';
 import type { GameScreen } from './game.ts';
 import { fill, h, setText } from './dom.ts';
-import { fmtDate, fmtShort, num, quietLine, signed, tensionWord } from './format.ts';
+import { fmtDate, fmtShort, num, quietLine, shownColor, shownName, signed, tensionWord } from './format.ts';
 
 const STATS: { key: keyof PlayerStats; label: string; title: string }[] = [
   { key: 'industry', label: '工業', title: '工業力。軍備の増える速さ' },
@@ -11,6 +11,25 @@ const STATS: { key: keyof PlayerStats; label: string; title: string }[] = [
   { key: 'morale', label: '士気', title: '士気。0 に近づくと降伏が近い' },
   { key: 'exhaustion', label: '疲れ', title: '戦争の疲れ。高いほど士気が下がる' },
 ];
+
+/** 地域がある、または世相でない見出しは地図へ寄る。地域の無い世相は寄せない */
+function newsPlace(n: NewsItem): 'region' | 'capital' | null {
+  if (n.region) return 'region';
+  if (!n.countries.length) return null;
+  if (!n.cause && (n.kind === 'event' || n.kind === 'economy' || n.kind === 'politics')) return null;
+  return 'capital';
+}
+
+function focusNews(g: GameScreen, n: NewsItem): void {
+  const map = g.app.map;
+  if (n.region) { map.focusRegion(n.region, true); return; }
+  const id = n.countries[0];
+  if (!id) return;
+  const w = g.session.world;
+  const cap = w.countries[id]?.capital;
+  if (cap && w.regions[cap]) map.focusRegion(cap, true);
+  else map.focusCountries([id], true);
+}
 
 /** 目標の進み */
 export function goalList(g: GameScreen): HTMLElement {
@@ -40,15 +59,19 @@ export class Hud {
   private barsDay = -99;
   private trendLen = -1;
   private locked = false;
+  private readonly meSwatch: HTMLElement;
+  private readonly meName: HTMLElement;
 
   constructor(g: GameScreen) {
     this.g = g;
     const me = g.session.run.nation;
+    this.meSwatch = h('i.swatch', { style: `background:${g.app.names.color(me)}` });
+    this.meName = h('b', null, g.app.names.name(me));
     this.top = h('header.top', null,
       this.date,
       h('div.tension', { title: '世界の緊張度。高いほど大きな戦争が起きやすい' },
         h('small', null, '緊張'), h('span.gauge', null, this.tensionBar), this.tensionText),
-      h('div.me', null, h('i.swatch', { style: `background:${g.app.names.color(me)}` }), h('b', null, g.app.names.name(me))),
+      h('div.me', null, this.meSwatch, this.meName),
       h('div.stats', null, STATS.map((s) => {
         const val = h('b'), dif = h('em');
         const box = h('span.stat', { title: `${s.title}。右は前の閣議からの変化` }, h('small', null, s.label), val, dif);
@@ -95,6 +118,8 @@ export class Hud {
     setText(this.tensionText, tensionWord(w.tension));
     this.tensionText.className = w.tension >= 65 ? 'bad' : '';
     const v = g.app.sim.countryView(w, run.nation);
+    setText(this.meName, shownName(w, run.nation, v.name));
+    this.meSwatch.style.background = shownColor(w, run.nation, g.app.names.color(run.nation));
     for (const s of STATS) {
       const el = this.stats.get(s.key)!;
       if (s.key === 'exhaustion') el.box.hidden = v.enemies.length === 0;
@@ -117,10 +142,16 @@ export class Hud {
     if (key === this.newsKey) return;
     this.newsKey = key;
     fill(this.newsList, rows.length === 0 && h('p.mute', null, quietLine(g.session.world)),
-      rows.map((n) => h('button.news-row', {
-        cls: `i${n.importance}${n.countries.includes(g.session.run.nation) ? ' own' : ''}`,
-        title: n.body ? `${n.headline}\n${n.body}` : n.headline, onclick: () => g.showNews(n),
-      }, h('time', null, fmtShort(n.day)), h('span', null, n.headline))));
+      rows.map((n) => {
+        const place = newsPlace(n);
+        const cls = `i${n.importance}${n.countries.includes(g.session.run.nation) ? ' own' : ''}`;
+        const when = h('time', null, fmtShort(n.day));
+        if (!place) return h('div.news-row', { cls, title: n.body ? `${n.headline}\n${n.body}` : n.headline }, when, h('span', null, n.headline));
+        return h('button.news-row', {
+          cls, title: '地図で見る', onclick: () => focusNews(g, n),
+        }, when, h('span', { style: 'text-decoration:underline;text-underline-offset:2px' }, n.headline),
+          h('small', { style: 'flex:none;font:11px var(--gothic);color:var(--ink-sub)' }, '地図で見る'));
+      }));
   }
 
   private drawBars(): void {
@@ -131,7 +162,8 @@ export class Hud {
     const mine = all.find((x) => x.id === me);
     if (mine && !top.includes(mine)) top.push(mine);
     fill(this.bars, g.app.charts.powerBars(top.map((x) => ({
-      label: g.app.names.name(x.id), value: x.power, color: g.app.names.color(x.id), self: x.id === me,
+      label: shownName(g.session.world, x.id, g.app.sim.countryView(g.session.world, x.id).name),
+      value: x.power, color: shownColor(g.session.world, x.id, g.app.names.color(x.id)), self: x.id === me,
     }))));
   }
 
