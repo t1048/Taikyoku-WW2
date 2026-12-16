@@ -246,14 +246,13 @@ export function setControl(ctx: Ctx, r: RegionId, to: CountryId): void {
 }
 
 // ── 名前と見出し ──
-/** 枢軸の従属にあるフランスだけ、ヴィシー政府と表示する。宗主が外れれば元の名に戻る */
+/** FRA が存続し、宗主の陣営が枢軸か宗主がドイツのあいだだけヴィシー政府と表示する。宗主が外れれば元の名に戻る */
 function vichyName(ctx: Ctx, c: CountryId): boolean {
   if (c !== 'FRA') return false;
   const s = ctx.w.countries[c];
-  if (!s || s.status !== 'active' || s.overlord === null || s.bloc === 'west') return false;
+  if (!s || s.status !== 'active' || s.overlord === null) return false;
   const boss = ctx.w.countries[s.overlord];
-  if (!boss) return false;
-  return boss.bloc === 'axis' || s.overlord === 'GER';
+  return boss?.bloc === 'axis' || s.overlord === 'GER';
 }
 /** 見出し用。列強は 1 文字の略称、小国は分かりやすい正式名 */
 export function sn(ctx: Ctx, c: CountryId): string {

@@ -64,13 +64,13 @@ export const VICHY_COLOR = '#6e7c8a';
 export const CIVIL_FROM = dateToDay('1936-07-18');
 export const CIVIL_TO = dateToDay('1939-03-31');
 
-/** FRA が枢軸の従属国であるあいだ */
+/** FRA が存続し、宗主の陣営が枢軸か宗主がドイツのあいだ。解放後はフランスの名と元の色に戻す */
 export function isVichy(w: World, id: CountryId): boolean {
   if (id !== 'FRA') return false;
   const fra = w.countries.FRA;
   if (!fra || fra.status !== 'active' || fra.overlord === null) return false;
   const lord = w.countries[fra.overlord];
-  return lord?.bloc === 'axis';
+  return lord?.bloc === 'axis' || fra.overlord === 'GER';
 }
 
 /** 画面上の国名。ヴィシーのあいだは、view がまだ書き換えていなくてもこの名にする */

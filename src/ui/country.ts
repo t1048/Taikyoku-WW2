@@ -13,21 +13,25 @@ function lordShown(app: App, w: World, id: CountryId): string {
   return shownName(w, id, app.sim.countryView(w, id).name);
 }
 
-/** 宗主が本来の相手のときの固定の立場。変わっていたら null */
-function colonyLabel(id: CountryId, lord: CountryId): string | null {
+/** 宗主が本来の相手のときの固定の立場。変わっていたら null。ヴィシー下の仏印はフランスとは書かない */
+function colonyLabel(w: World, id: CountryId, lord: CountryId): string | null {
   if (id === 'DEI' && lord === 'NED') return 'オランダの植民地政府';
   if (id === 'RAJ' && lord === 'GBR') return 'イギリスの植民地政府';
   if (id === 'MAL' && lord === 'GBR') return 'イギリスの植民地政府';
-  if (id === 'FIC' && lord === 'FRA') return 'フランスの植民地政府';
+  if (id === 'FIC' && lord === 'FRA') return isVichy(w, 'FRA') ? 'ヴィシー政府の植民地政府' : 'フランスの植民地政府';
   if (id === 'PHI' && lord === 'USA') return 'アメリカの自治領政府';
   return null;
+}
+
+function countryLabel(app: App, w: World, id: CountryId): string {
+  return shownName(w, id, app.names.name(id));
 }
 
 function stanceOf(app: App, w: World, v: CountryView): string | null {
   if (v.overlord) {
     const lordName = lordShown(app, w, v.overlord);
     if (v.id === 'FRA' && (isVichy(w, v.id) || v.name === 'ヴィシー政府')) return `${lordName}の従属国（ヴィシー政府）`;
-    return colonyLabel(v.id, v.overlord) ?? `${lordName}の従属国`;
+    return colonyLabel(w, v.id, v.overlord) ?? `${lordName}の従属国`;
   }
   if (DOMINION.includes(v.id)) return '英連邦の自治領';
   return null;
@@ -69,7 +73,7 @@ export class HoverCard {
       h('div.hover-stats', null, line('陸', num(v.army)), line('海', num(v.navy)), line('空', num(v.air)), line('工業', num(v.industry)), line('士気', num(v.morale))),
       v.id !== w.player && h('p', null, v.enemies.includes(w.player) ? h('b.bad', null, '自国と交戦中') : `自国との関係 ${signed(v.relation)}（${relationWord(v.relation)}）`),
       v.homeLost >= 1 && h('p.bad', null, `本土の ${Math.round(v.homeLost)}% を失っている`),
-      m.region && r && h('p.hover-region', null, `${app.names.region(m.region)} — 所有: ${app.names.name(r.owner)}${r.owner === r.controller ? '' : ` / 占領: ${app.names.name(r.controller)}`}`));
+      m.region && r && h('p.hover-region', null, `${app.names.region(m.region)} — 所有: ${countryLabel(app, w, r.owner)}${r.owner === r.controller ? '' : ` / 占領: ${countryLabel(app, w, r.controller)}`}`));
     this.el.hidden = false;
   }
 
@@ -89,9 +93,9 @@ export function openCountry(app: App, w: World, id: CountryId): void {
   const name = shownName(w, id, v.name);
   const color = shownColor(w, id, app.names.color(id));
   const stance = stanceOf(app, w, v);
-  const list = (ids: CountryId[]): string => ids.map((x) => app.names.name(x)).join('、') || 'なし';
+  const list = (ids: CountryId[]): string => ids.map((x) => countryLabel(app, w, x)).join('、') || 'なし';
   const pacts = w.pacts.filter((p) => (p.a === id || p.b === id) && p.until >= w.day).map((p) => {
-    const other = app.names.name(p.a === id ? p.b : p.a);
+    const other = countryLabel(app, w, p.a === id ? p.b : p.a);
     const what = p.kind === 'nonAggression' ? `${other}と不可侵条約` : p.kind === 'truce' ? `${other}と休戦` : p.a === id ? `${other}の独立を保障` : `${other}が独立を保障`;
     return `${what}（${fmtDate(p.until)}まで）`;
   });
