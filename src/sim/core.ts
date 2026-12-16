@@ -246,9 +246,25 @@ export function setControl(ctx: Ctx, r: RegionId, to: CountryId): void {
 }
 
 // ── 名前と見出し ──
+/** 枢軸の従属にあるフランスだけ、ヴィシー政府と表示する。宗主が外れれば元の名に戻る */
+function vichyName(ctx: Ctx, c: CountryId): boolean {
+  if (c !== 'FRA') return false;
+  const s = ctx.w.countries[c];
+  if (!s || s.status !== 'active' || s.overlord === null || s.bloc === 'west') return false;
+  const boss = ctx.w.countries[s.overlord];
+  if (!boss) return false;
+  return boss.bloc === 'axis' || s.overlord === 'GER';
+}
 /** 見出し用。列強は 1 文字の略称、小国は分かりやすい正式名 */
-export function sn(ctx: Ctx, c: CountryId): string { const d = def(ctx, c); return d.major ? d.short : d.name; }
-export function fn(ctx: Ctx, c: CountryId): string { return def(ctx, c).name; }
+export function sn(ctx: Ctx, c: CountryId): string {
+  if (vichyName(ctx, c)) return 'ヴィシー';
+  const d = def(ctx, c);
+  return d.major ? d.short : d.name;
+}
+export function fn(ctx: Ctx, c: CountryId): string {
+  if (vichyName(ctx, c)) return 'ヴィシー政府';
+  return def(ctx, c).name;
+}
 /** 「英・仏など 8 か国」 */
 export function nameList(ctx: Ctx, ids: CountryId[], max0 = 3): string {
   const sorted = [...ids].sort((a, b) => Number(def(ctx, b).major) - Number(def(ctx, a).major) || ctx.st.cIdx[a] - ctx.st.cIdx[b]);

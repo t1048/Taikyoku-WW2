@@ -1,16 +1,113 @@
-// 降伏と講和（§6.3〜6.5）、傀儡の独立（§7）。
-import type { CountryId, PeaceAnswer, SettlementChoice, War } from '../types.ts';
+// 降伏と講和（§6.3〜6.5）、傀儡の独立（§7）。分割講和はヴィシー・ポーランド・イタリア休戦。
+import type { CountryId, PeaceAnswer, SettlementChoice, War, World } from '../types.ts';
 import { nextRandom } from '../types.ts';
 import { K } from './constants.ts';
 import type { Ctx } from './core.ts';
 import {
   active, addMorale, addPact, addRelation, addTension, cs, def, electLeader, emit, enemiesOf, factionOf, fn, homeLost, hostile, inWar,
-  isPlayer, puppetsOf, rs, setControl, sn,
+  isPlayer, nameList, puppetsOf, rs, setControl, sn,
 } from './core.ts';
 import { power } from './economy.ts';
 import { addToSide, closeWars, endWar, enemyMajorsOf, joinFaction, leaveFaction, removeFromWars, revive, whitePeace } from './war.ts';
 
 const CHOICES: SettlementChoice[] = ['annex', 'puppet', 'lenient'];
+
+/** ヴィシー政府がそのまま治める地域。連合国がすでに抑えていれば渡さない */
+const VICHY_KEEP = ['lyon', 'marseille', 'algiers', 'tunis', 'rabat', 'dakar', 'damascus', 'antananarivo'];
+/** 勝者が直接取るフランス本土 */
+const AXIS_TAKE = ['paris', 'bordeaux'];
+/** 連合国へ渡す拠点 */
+const FREE_FR = ['brazzaville'];
+/** 仏印。FIC がいるときだけ使い、ドイツには渡さない */
+const INDOCHINA = ['hanoi', 'saigon'];
+const POLAND_EAST = ['lwow', 'brest'];
+const PACT_BREAK_REL = -40;
+const PACT_BREAK_TENSION = 4;
+
+/** 降伏の瞬間の陣営・従属・敵。settle まで残す（プレイヤーの選択は日を止めて後から来る） */
+interface Snap {
+  leader: CountryId | null;
+  members: CountryId[];
+  puppets: CountryId[];
+  enemies: CountryId[];
+  allies: CountryId[];
+  foes: Partial<Record<CountryId, CountryId[]>>;
+}
+
+const snapByOffer = new WeakMap<World, Map<number, Snap>>();
+
+function rememberSnap(w: World, offerId: number, snap: Snap): void {
+  let m = snapByOffer.get(w);
+  if (!m) { m = new Map(); snapByOffer.set(w, m); }
+  m.set(offerId, snap);
+}
+function takeSnap(w: World, offerId: number): Snap | null {
+  const m = snapByOffer.get(w);
+  if (!m) return null;
+  const s = m.get(offerId) ?? null;
+  m.delete(offerId);
+  return s;
+}
+
+function present(ctx: Ctx, id: CountryId): boolean {
+  return ctx.st.cIdx[id] !== undefined && ctx.w.countries[id] != null;
+}
+function alive(ctx: Ctx, id: CountryId): boolean {
+  return present(ctx, id) && ctx.w.countries[id].status === 'active';
+}
+function hasRegion(ctx: Ctx, id: string): boolean {
+  return ctx.st.rIdx[id] !== undefined && ctx.w.regions[id] != null;
+}
+function holdsLand(ctx: Ctx, c: CountryId): boolean {
+  for (const d of ctx.st.R) if (ctx.w.regions[d.id].controller === c) return true;
+  return false;
+}
+function axisVictor(ctx: Ctx, ben: CountryId): boolean {
+  return ben === 'GER' || cs(ctx, ben).bloc === 'axis';
+}
+/** 独ソ不可侵が有効で、ドイツがポーランドを降し、ソ連はまだドイツと戦っていない */
+function polandSplit(ctx: Ctx, loser: CountryId, ben: CountryId): boolean {
+  if (loser !== 'POL' || ben !== 'GER' || !alive(ctx, 'SOV') || hostile(ctx, 'GER', 'SOV')) return false;
+  return ctx.w.pacts.some((p) => p.kind === 'nonAggression' && p.until >= ctx.w.day
+    && ((p.a === 'GER' && p.b === 'SOV') || (p.a === 'SOV' && p.b === 'GER')));
+}
+function captureSnap(ctx: Ctx, loser: CountryId): Snap {
+  const { w } = ctx;
+  const fac = factionOf(w, loser);
+  const allies: CountryId[] = [];
+  for (const war of w.wars) {
+    const side = war.attackers.includes(loser) ? war.attackers : war.defenders.includes(loser) ? war.defenders : null;
+    if (!side) continue;
+    for (const m of side) if (m !== loser && !allies.includes(m)) allies.push(m);
+  }
+  const puppets = puppetsOf(ctx, loser);
+  const foes: Partial<Record<CountryId, CountryId[]>> = { [loser]: enemiesOf(ctx, loser) };
+  for (const p of puppets) foes[p] = enemiesOf(ctx, p);
+  return {
+    leader: fac?.leader ?? null, members: fac ? [...fac.members] : [], puppets,
+    enemies: foes[loser] ?? [], allies, foes,
+  };
+}
+/** 同じ側に残る生存中の列強。陣営の盟主を優先し、いなければ同じ戦争の味方から選ぶ */
+function sameSideMajor(ctx: Ctx, loser: CountryId, snap: Snap, ban: CountryId | null = null): CountryId | null {
+  const skip = new Set<CountryId>([loser, ...snap.puppets]);
+  if (ban) skip.add(ban);
+  const ok = (m: CountryId): boolean => !skip.has(m) && alive(ctx, m) && def(ctx, m).major && cs(ctx, m).overlord === null;
+  if (snap.leader && ok(snap.leader)) return snap.leader;
+  const fromFac = snap.members.filter(ok);
+  if (fromFac.length) return electLeader(ctx, fromFac, (x) => power(ctx, x));
+  const fromWar = snap.allies.filter(ok);
+  if (fromWar.length) return electLeader(ctx, fromWar, (x) => power(ctx, x));
+  return null;
+}
+/** 未占領の植民地の受け取り手。同じ陣営、いなければ敗者を攻めていた列強（受益国以外）、いなければ null（亡命に残す） */
+function colonyHeir(ctx: Ctx, loser: CountryId, ben: CountryId, snap: Snap): CountryId | null {
+  const same = sameSideMajor(ctx, loser, snap, ben);
+  if (same) return same;
+  const foes = snap.enemies.filter((m) => m !== ben && alive(ctx, m) && def(ctx, m).major && cs(ctx, m).overlord === null);
+  if (!foes.length) return null;
+  return electLeader(ctx, foes, (x) => power(ctx, x));
+}
 
 // ───────── 降伏 ─────────
 function mustSurrender(ctx: Ctx, c: CountryId): boolean {
@@ -65,6 +162,8 @@ function beneficiary(ctx: Ctx, loser: CountryId, side: CountryId[], led: Country
   return cs(ctx, pick).overlord ?? pick;
 }
 function aiChoice(ctx: Ctx, loser: CountryId, ben: CountryId): SettlementChoice {
+  if (loser === 'FRA' && axisVictor(ctx, ben)) return 'puppet';
+  if (loser === 'ITA' && cs(ctx, ben).bloc === 'west') return 'puppet';
   const big = def(ctx, loser).major || ctx.st.core[ctx.st.cIdx[loser]].length >= 4;
   if (big) return cs(ctx, ben).bloc === 'west' ? 'lenient' : 'puppet';
   return cs(ctx, ben).aggression >= K.GREED_AGG || def(ctx, ben).aggression >= K.GREED_AGG ? 'annex' : 'lenient';
@@ -77,6 +176,37 @@ function mainWar(wars: War[], loser: CountryId, ben: CountryId): string {
   return (faced.length ? faced : wars).reduce((a, b) => (size(b) > size(a) ? b : a)).name;
 }
 
+/** 領土を残す従属国は戦争に残す。宗主は同じ側の列強へ付け替える。すべて奪われた国は従来どおり解放する */
+function detachPuppets(ctx: Ctx, loser: CountryId, snap: Snap): CountryId[] {
+  const continuing: CountryId[] = [];
+  const heir = sameSideMajor(ctx, loser, snap, null);
+  for (const p of snap.puppets) {
+    if (!alive(ctx, p)) continue;
+    if (!holdsLand(ctx, p)) {
+      cs(ctx, p).overlord = null;
+      if (def(ctx, p).major) cs(ctx, p).bloc = def(ctx, p).bloc;
+      leaveFaction(ctx, p);
+      continue;
+    }
+    continuing.push(p);
+    if (heir && heir !== p) {
+      cs(ctx, p).overlord = heir;
+      const f = factionOf(ctx.w, heir);
+      if (f && !f.members.includes(p)) joinFaction(ctx, p, f);
+    } else {
+      cs(ctx, p).overlord = null;
+      if (def(ctx, p).major) cs(ctx, p).bloc = def(ctx, p).bloc;
+    }
+  }
+  if (continuing.length) {
+    const hot = continuing.includes(ctx.w.player) || heir === ctx.w.player || loser === ctx.w.player;
+    emit(ctx, 'politics', hot ? 3 : 2, `${nameList(ctx, continuing, 2)}、降伏後も継戦`,
+      heir ? `${fn(ctx, heir)}の下で、元の敵との戦いを続ける。` : '宗主を失っても独立し、元の敵との戦いを続ける。',
+      [loser, ...continuing]);
+  }
+  return continuing;
+}
+
 function surrender(ctx: Ctx, loser: CountryId): void {
   const { w } = ctx;
   const player = isPlayer(ctx, loser);
@@ -85,27 +215,23 @@ function surrender(ctx: Ctx, loser: CountryId): void {
   const wars = w.wars.filter((x) => x.attackers.includes(loser) || x.defenders.includes(loser));
   const led = wars.filter((x) => x.attackLeader === loser || x.defendLeader === loser);
   const ben = beneficiary(ctx, loser, side, electLeader(ctx, side, (x) => power(ctx, x)));
+  // 陣営から外すより前に取る。プレイヤーの選択は settle が後から使う
+  const snap = captureSnap(ctx, loser);
   w.defeated.push({ country: loser, day: w.day, by: ben, side });
   const ours = [loser, ben].includes(w.player) || side.includes(w.player);
   emit(ctx, 'surrender', def(ctx, loser).major || ours ? 3 : 2, `${sn(ctx, loser)}、${sn(ctx, ben)}に降伏`,
     `${mainWar(wars, loser, ben)}で${fn(ctx, loser)}が武器を置いた。`, [loser, ben], def(ctx, loser).capital);
 
-  // 傀儡は独立して一緒に抜ける。全員と停戦
-  const puppets = puppetsOf(ctx, loser);
+  const continuing = detachPuppets(ctx, loser, snap);
+  const released = snap.puppets.filter((p) => !continuing.includes(p));
   const s = cs(ctx, loser);
   // 従属を強いられていた国は、元の立場に戻る
   if (s.overlord !== null) s.bloc = def(ctx, loser).bloc;
   s.overlord = null;
   leaveFaction(ctx, loser);
-  for (const p of puppets) {
-    cs(ctx, p).overlord = null;
-    if (def(ctx, p).major) cs(ctx, p).bloc = def(ctx, p).bloc;
-    leaveFaction(ctx, p);
-  }
   w.pacts = w.pacts.filter((p) => p.a !== loser && !(p.b === loser && p.kind !== 'truce'));
-  const foes = new Map([loser, ...puppets].map((g) => [g, enemiesOf(ctx, g)]));
-  removeFromWars(ctx, [loser, ...puppets]);
-  for (const [g, list] of foes) for (const f of list) if (active(ctx, f)) addPact(ctx, 'truce', g, f, K.TRUCE_SETTLE);
+  removeFromWars(ctx, [loser, ...released]);
+  for (const g of [loser, ...released]) for (const f of snap.foes[g] ?? []) if (alive(ctx, f)) addPact(ctx, 'truce', g, f, K.TRUCE_SETTLE);
   s.focus = null;
   s.aggression *= K.AGGRESSION_DEFEATED;
   if (def(ctx, loser).major) addTension(ctx, K.T_MAJOR_FALL);
@@ -114,31 +240,122 @@ function surrender(ctx: Ctx, loser: CountryId): void {
   const outcome = `${fn(ctx, loser)}の降伏`;
   if (isPlayer(ctx, ben)) {
     const rec = aiChoice(ctx, loser, ben);
+    const id = w.nextId++;
+    rememberSnap(w, id, snap);
     w.pendingPeace.push({
-      id: w.nextId++, kind: 'settlement', loser, recommended: rec, options: CHOICES.map((choice) => ({ choice, text: choiceText(ctx, loser, choice) })),
+      id, kind: 'settlement', loser, recommended: rec, options: CHOICES.map((choice) => ({ choice, text: choiceText(ctx, loser, ben, choice) })),
     });
-  } else settle(ctx, loser, ben, aiChoice(ctx, loser, ben));
-  closeWars(ctx, led, outcome, ben);
+  } else settle(ctx, loser, ben, aiChoice(ctx, loser, ben), snap);
+  // 領土を残す従属国がまだ側にいる戦争は、小国だけでも白紙和平にしない
+  const ledOpen = led.filter((war) => !continuing.some((p) => war.attackers.includes(p) || war.defenders.includes(p)));
+  closeWars(ctx, ledOpen, outcome, ben);
 }
 
-function choiceText(ctx: Ctx, loser: CountryId, choice: SettlementChoice): string {
+function choiceText(ctx: Ctx, loser: CountryId, ben: CountryId, choice: SettlementChoice): string {
   const name = fn(ctx, loser);
+  if (polandSplit(ctx, loser, ben)) {
+    if (choice === 'annex') return `${name}の領土を得る。東部はソ連へ渡る。国は消え、緊張度が上がり、自国は疲れ、西側諸国の反感を買う`;
+    if (choice === 'puppet') return `本土は返し、${name}を従属国にする。東部はソ連へ渡る。工業の一部が届き、共に戦う`;
+    return `領土をすべて返す。寛大な講和は協定の破棄を招く。関係がよくなり、自国の士気が上がり、緊張度が下がる`;
+  }
   if (choice === 'annex') return `${name}の領土をすべて得る。国は消え、緊張度が上がり、自国は疲れ、西側諸国の反感を買う`;
   if (choice === 'puppet') return `本土は返し、${name}を従属国にする。工業の一部が届き、共に戦う。占領した植民地は得る`;
   return `領土をすべて返し、5 年の停戦を結ぶ。関係がよくなり、自国の士気が上がり、緊張度が下がる`;
 }
 
+function alliedHold(ctx: Ctx, id: CountryId, loser: CountryId, snap: Snap): boolean {
+  if (!alive(ctx, id) || id === loser) return false;
+  if (snap.members.includes(id) || snap.allies.includes(id)) return true;
+  const s = ctx.w.countries[id];
+  return s.bloc === 'west' && !snap.enemies.includes(id);
+}
+function winnerHold(ctx: Ctx, id: CountryId, ben: CountryId, snap: Snap): boolean {
+  if (id === ben || snap.enemies.includes(id)) return true;
+  if (alive(ctx, id) && cs(ctx, id).overlord === ben) return true;
+  const f = factionOf(ctx.w, ben);
+  return !!f && f.members.includes(id);
+}
+function alliedRecipient(ctx: Ctx, controller: CountryId, loser: CountryId, snap: Snap): CountryId | null {
+  if (alliedHold(ctx, controller, loser, snap)) return controller;
+  if (alive(ctx, 'GBR')) return 'GBR';
+  return sameSideMajor(ctx, loser, snap, null);
+}
+/** フランスをヴィシーと連合国と勝者で分ける。FIC がいれば仏印は仏印のまま */
+function assignVichy(ctx: Ctx, loser: CountryId, ben: CountryId, snap: Snap, give: (id: string, to: CountryId) => void): void {
+  for (const d of ctx.st.R) {
+    const r = ctx.w.regions[d.id];
+    if (r.owner !== loser) continue;
+    const id = d.id;
+    if (AXIS_TAKE.includes(id)) { give(id, ben); continue; }
+    if (VICHY_KEEP.includes(id)) {
+      give(id, alliedHold(ctx, r.controller, loser, snap) ? r.controller : loser);
+      continue;
+    }
+    if (INDOCHINA.includes(id) && alive(ctx, 'FIC')) {
+      give(id, alliedHold(ctx, r.controller, loser, snap) ? r.controller : 'FIC');
+      continue;
+    }
+    if (FREE_FR.includes(id) || alliedHold(ctx, r.controller, loser, snap)) {
+      give(id, alliedRecipient(ctx, r.controller, loser, snap) ?? loser);
+      continue;
+    }
+    if (r.controller !== loser && winnerHold(ctx, r.controller, ben, snap) && alive(ctx, r.controller)) {
+      give(id, r.controller);
+      continue;
+    }
+    give(id, loser);
+  }
+}
+function placeVichyCapital(ctx: Ctx, loser: CountryId): void {
+  const s = cs(ctx, loser);
+  if (hasRegion(ctx, 'lyon') && rs(ctx, 'lyon').controller === loser) { s.capital = 'lyon'; return; }
+  for (const id of VICHY_KEEP) {
+    if (!hasRegion(ctx, id) || rs(ctx, id).controller !== loser) continue;
+    if (ctx.st.R[ctx.st.rIdx[id]].core === loser) { s.capital = id; return; }
+  }
+  for (const id of VICHY_KEEP) if (hasRegion(ctx, id) && rs(ctx, id).controller === loser) { s.capital = id; return; }
+  if (hasRegion(ctx, 'lyon')) s.capital = 'lyon';
+}
+/** 仏印はヴィシーの従属のまま枢軸に合わせ、連合国の陣営と戦争からは外す */
+function alignIndochina(ctx: Ctx, ben: CountryId): void {
+  if (!alive(ctx, 'FIC')) return;
+  const fic = cs(ctx, 'FIC');
+  removeFromWars(ctx, ['FIC']);
+  leaveFaction(ctx, 'FIC');
+  fic.overlord = 'FRA';
+  fic.bloc = 'axis';
+  const friends = new Set<CountryId>([ben, 'FRA']);
+  const f = factionOf(ctx.w, ben);
+  if (f) for (const m of f.members) friends.add(m);
+  ctx.w.pacts = ctx.w.pacts.filter((p) => {
+    const other = p.a === 'FIC' ? p.b : p.b === 'FIC' ? p.a : null;
+    return other === null || !friends.has(other);
+  });
+}
+function breakSovietPact(ctx: Ctx): void {
+  ctx.w.pacts = ctx.w.pacts.filter((p) => !(p.kind === 'nonAggression'
+    && ((p.a === 'GER' && p.b === 'SOV') || (p.a === 'SOV' && p.b === 'GER'))));
+  addRelation(ctx, 'GER', 'SOV', PACT_BREAK_REL);
+  addTension(ctx, PACT_BREAK_TENSION);
+}
+
 // ───────── 講和の処理 ─────────
-export function settle(ctx: Ctx, loser: CountryId, ben: CountryId, choice: SettlementChoice): void {
+export function settle(ctx: Ctx, loser: CountryId, ben: CountryId, choice: SettlementChoice, prior: Snap | null = null): void {
   const { st, w } = ctx;
   const s = cs(ctx, loser);
-  const changed: string[] = [];
+  const snap = prior ?? captureSnap(ctx, loser);
+  const moved = new Map<CountryId, string[]>();
   const give = (id: string, to: CountryId): void => {
+    if (!alive(ctx, to) || !hasRegion(ctx, id)) return;
     const r = rs(ctx, id);
-    if (r.controller !== to) changed.push(id);
+    const prev = r.controller;
     r.owner = to;
     setControl(ctx, id, to);
     r.progress = 0;
+    if (prev === to) return;
+    const list = moved.get(to) ?? [];
+    list.push(id);
+    moved.set(to, list);
   };
   // 復活: 敗戦国が奪っていた他国の本土を返す
   const revived: CountryId[] = [];
@@ -159,49 +376,93 @@ export function settle(ctx: Ctx, loser: CountryId, ben: CountryId, choice: Settl
     emit(ctx, 'politics', 2, `${revived.slice(0, 2).map((c) => fn(ctx, c)).join('・')}が独立を回復`, `${fn(ctx, loser)}の敗戦で、失われた国がよみがえった。`, revived);
   }
 
-  for (const d of st.R) {
-    const r = w.regions[d.id];
-    if (r.owner !== loser) continue;
-    const home = d.core === loser;
-    const taken = r.controller !== loser;
-    if (choice === 'annex') give(d.id, taken ? r.controller : ben);
-    else if (home || choice === 'lenient') give(d.id, loser);
-    else give(d.id, r.controller);
+  const vichy = choice === 'puppet' && loser === 'FRA' && axisVictor(ctx, ben);
+  const split = polandSplit(ctx, loser, ben);
+  const deferEast = split && choice !== 'lenient';
+  const heir = choice === 'annex' ? colonyHeir(ctx, loser, ben, snap) : null;
+  let seized: CountryId | null = null;
+  let keptColony = false;
+  if (vichy) assignVichy(ctx, loser, ben, snap, give);
+  else {
+    for (const d of st.R) {
+      const r = w.regions[d.id];
+      if (r.owner !== loser) continue;
+      if (deferEast && POLAND_EAST.includes(d.id)) continue;
+      const home = d.core === loser;
+      if (choice === 'annex') {
+        if (home) give(d.id, ben);
+        else if (r.controller !== loser) give(d.id, r.controller);
+        else if (heir) { give(d.id, heir); seized = heir; }
+        else keptColony = true;
+      } else if (home || choice === 'lenient') give(d.id, loser);
+      else give(d.id, r.controller);
+    }
   }
+  // ポーランド東部は他の割り当てより後に上書きする
+  if (deferEast) for (const id of POLAND_EAST) if (hasRegion(ctx, id)) give(id, 'SOV');
+
   const orig = def(ctx, loser).capital;
+  const armistice = choice === 'puppet' && loser === 'ITA' && cs(ctx, ben).bloc === 'west';
   if (choice === 'annex') {
-    const exile = enemyMajorsOf(ctx, ben).length > 0;
+    const kept = keptColony || st.R.some((d) => w.regions[d.id].owner === loser);
+    const exile = kept || enemyMajorsOf(ctx, ben).length > 0;
     bury(ctx, loser, exile ? 'exile' : 'dead');
     cs(ctx, ben).exhaustion = Math.min(100, cs(ctx, ben).exhaustion + K.ANNEX_EXH);
     addTension(ctx, K.T_ANNEX);
     for (const c of st.C) if (c.id !== ben && active(ctx, c.id) && cs(ctx, c.id).bloc === 'west') addRelation(ctx, ben, c.id, K.ANNEX_WEST_REL);
-    emit(ctx, 'peace', def(ctx, loser).major ? 3 : 2, `${sn(ctx, ben)}、${sn(ctx, loser)}を併合`,
-      exile ? '政府は国外に逃れ、再起を期す。' : `${fn(ctx, loser)}の名は地図から消えた。`, [ben, loser], orig);
+    let head = `${sn(ctx, ben)}、${sn(ctx, loser)}を併合`;
+    let body = exile ? '政府は国外に逃れ、再起を期す。' : `${fn(ctx, loser)}の名は地図から消えた。`;
+    if (seized) body += `未占領の植民地は${fn(ctx, seized)}が接収した。`;
+    else if (keptColony) body += '未占領の植民地は亡命政府が保つ。';
+    if (split) { head = `${sn(ctx, ben)}、${sn(ctx, loser)}を併合し東部をソ連へ`; body += '東部はソ連に渡り、不可侵は続いている。'; }
+    emit(ctx, 'peace', def(ctx, loser).major ? 3 : 2, head, body, [ben, loser], orig);
   } else {
     if (rs(ctx, orig).controller === loser) s.capital = orig;
     s.morale = Math.max(s.morale, K.SETTLED_MORALE);
     s.exhaustion = Math.min(s.exhaustion, K.SETTLED_EXH);
     if (choice === 'puppet') {
+      if (vichy) alignIndochina(ctx, ben);
       s.army *= K.PUPPET_ARMY;
       s.navy *= K.PUPPET_NAVY;
       s.air *= K.PUPPET_AIR;
-      s.bloc = cs(ctx, ben).bloc;
+      s.bloc = vichy ? 'axis' : cs(ctx, ben).bloc;
       s.overlord = ben;
       const f = factionOf(w, ben);
       if (f) joinFaction(ctx, loser, f);
-      // 宗主国が今戦っている戦争に加わる
+      // 宗主国が今戦っている戦争に加わる（仏印も従属として付く）
       for (const war of w.wars) if (war.attackers.includes(ben) || war.defenders.includes(ben)) addToSide(ctx, war, loser, ben);
-      emit(ctx, 'peace', def(ctx, loser).major ? 3 : 2, `${sn(ctx, loser)}、${sn(ctx, ben)}の従属国に`, '本土には、勝者の意に沿う政府が置かれた。', [ben, loser], orig);
+      if (vichy) placeVichyCapital(ctx, loser);
+      const where = vichy ? s.capital : orig;
+      if (vichy) {
+        emit(ctx, 'peace', 3, 'ヴィシー政府が成立',
+          `北部と大西洋岸は${fn(ctx, ben)}が抑え、南部と海外の一部はヴィシー政府が治める。赤道アフリカは連合国が確保した。`,
+          [ben, loser], where);
+      } else if (armistice) {
+        emit(ctx, 'peace', 3, `${sn(ctx, loser)}、連合国と休戦`,
+          `${fn(ctx, loser)}は戦いをやめ、${fn(ctx, ben)}の側に転じた。`, [ben, loser], orig);
+      } else if (split) {
+        emit(ctx, 'peace', 2, `${sn(ctx, loser)}を分割し、東部はソ連へ`,
+          `西部は${fn(ctx, ben)}の従属国となり、ルヴフとブレストはソ連に渡った。不可侵は続いている。`, [ben, loser], hasRegion(ctx, 'lwow') ? 'lwow' : orig);
+      } else {
+        emit(ctx, 'peace', def(ctx, loser).major ? 3 : 2, `${sn(ctx, loser)}、${sn(ctx, ben)}の従属国に`, '本土には、勝者の意に沿う政府が置かれた。', [ben, loser], orig);
+      }
     } else {
       s.army *= K.LENIENT_ARMY;
       addRelation(ctx, ben, loser, K.LENIENT_REL);
       addMorale(ctx, ben, K.LENIENT_MORALE);
       addTension(ctx, K.T_LENIENT);
-      emit(ctx, 'peace', def(ctx, loser).major ? 3 : 2, `${sn(ctx, ben)}、${sn(ctx, loser)}と寛大な講和`, '本土は返され、5 年の停戦が結ばれた。', [ben, loser], orig);
+      if (split) {
+        breakSovietPact(ctx);
+        emit(ctx, 'peace', 3, '独ソの不可侵協定が壊れた',
+          `${fn(ctx, loser)}へ領土を返したため、協定は破棄され、独ソの関係が冷え込んだ。`, [ben, loser, 'SOV'], orig);
+      } else {
+        emit(ctx, 'peace', def(ctx, loser).major ? 3 : 2, `${sn(ctx, ben)}、${sn(ctx, loser)}と寛大な講和`, '本土は返され、5 年の停戦が結ばれた。', [ben, loser], orig);
+      }
     }
   }
-  if (changed.length) ctx.out.fx.push({ fx: 'transfer', regions: changed, to: choice === 'annex' ? ben : loser });
-  ctx.out.fx.push({ fx: 'peace', countries: [ben, loser] });
+  for (const [to, regions] of moved) if (regions.length) ctx.out.fx.push({ fx: 'transfer', regions, to });
+  const peaceWith: CountryId[] = deferEast ? [ben, loser, 'SOV'] : [ben, loser];
+  ctx.out.fx.push({ fx: 'peace', countries: peaceWith });
 }
 
 /** 国を地図から消す。傀儡は独立する */
@@ -235,8 +496,9 @@ export function answerPeace(ctx: Ctx, offerId: number, answer: PeaceAnswer): voi
   if (!offer) return;
   if (offer.kind === 'settlement') {
     const choice: SettlementChoice = answer === 'annex' || answer === 'puppet' || answer === 'lenient' ? answer : offer.recommended;
+    const snap = takeSnap(w, offer.id);
     w.pendingPeace = w.pendingPeace.filter((o) => o !== offer);
-    if (active(ctx, offer.loser)) settle(ctx, offer.loser, w.player, choice);
+    if (active(ctx, offer.loser)) settle(ctx, offer.loser, w.player, choice, snap);
     closeWars(ctx, [], `${fn(ctx, offer.loser)}の降伏`, w.player);
   } else {
     w.pendingPeace = w.pendingPeace.filter((o) => o !== offer);
@@ -289,7 +551,8 @@ export function puppetDay(ctx: Ctx): void {
   for (const c of st.C) {
     const s = w.countries[c.id];
     if (s.status === 'exile') {
-      const hope = st.core[st.cIdx[c.id]].some((r) => enemyMajorsOf(ctx, w.regions[st.R[r].id].controller).length > 0);
+      const holds = st.R.some((d) => w.regions[d.id].owner === c.id || w.regions[d.id].controller === c.id);
+      const hope = holds || st.core[st.cIdx[c.id]].some((r) => enemyMajorsOf(ctx, w.regions[st.R[r].id].controller).length > 0);
       if (!hope) s.status = 'dead';
       continue;
     }
