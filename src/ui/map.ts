@@ -5,7 +5,7 @@ import type { CreateMapView, MapHover, MapInsets } from './mapApi.ts';
 import { drawBase, drawTiny } from './mapBase.ts';
 import { FxLayer } from './mapFx.ts';
 import type { Relations } from './mapFx.ts';
-import { isVichy, spainCivilWar, VICHY_COLOR } from './format.ts';
+import { regimeCountries, regimeFace, spainCivilWar } from './format.ts';
 import { INK, PAPER, RED, buildGeom, clamp, mix, rebuildState, rgba, tinyRadius, toScreen, worldTransform } from './mapGeom.ts';
 import type { MapState, Pt, View } from './mapGeom.ts';
 import { MapLabels } from './mapLabels.ts';
@@ -48,12 +48,14 @@ export const createMapView: CreateMapView = (o) => {
   };
   const labels = new MapLabels(geom);
   const fx = new FxLayer(geom, state);
-  const fraI = C('FRA');
-  const fraInk = fraI >= 0 ? {
-    fill: geom.ink[fraI]!.fill, edge: geom.ink[fraI]!.edge, hatch: geom.ink[fraI]!.hatch,
-    name: geom.ink[fraI]!.name, short: geom.ink[fraI]!.short,
-  } : null;
-  let fraAxis = false;
+  const faceIds = regimeCountries();
+  const baseInk = new Map<number, { fill: string; edge: string; hatch: string; name: string; short: string }>();
+  for (const id of faceIds) {
+    const i = C(id);
+    const ink = i >= 0 ? geom.ink[i] : undefined;
+    if (i < 0 || !ink) continue;
+    baseInk.set(i, { fill: ink.fill, edge: ink.edge, hatch: ink.hatch, name: ink.name, short: ink.short });
+  }
   let civilA = -2;
   let civilB = -2;
   const everyone = new Set(geom.countryIds.map((_, i) => i));
@@ -402,26 +404,29 @@ export const createMapView: CreateMapView = (o) => {
   window.addEventListener('resize', resize);
   resize();
 
-  function syncVichy(world: World): void {
-    if (fraI < 0 || !fraInk) return;
-    const axis = isVichy(world, 'FRA');
-    if (axis === fraAxis) return;
-    fraAxis = axis;
-    const ink = geom.ink[fraI]!;
-    if (axis) {
-      ink.fill = mix(PAPER, VICHY_COLOR, 0.6);
-      ink.edge = mix(VICHY_COLOR, INK, 0.12);
-      ink.hatch = mix(VICHY_COLOR, INK, 0.2);
-      ink.name = 'ヴィシー政府';
-      ink.short = 'ヴィシー';
-    } else {
-      ink.fill = fraInk.fill;
-      ink.edge = fraInk.edge;
-      ink.hatch = fraInk.hatch;
-      ink.name = fraInk.name;
-      ink.short = fraInk.short;
+  function syncFaces(world: World): void {
+    const touch = new Set<number>();
+    for (const id of faceIds) {
+      const i = C(id);
+      const base = baseInk.get(i);
+      const ink = i >= 0 ? geom.ink[i] : undefined;
+      if (i < 0 || !base || !ink) continue;
+      const face = regimeFace(world, id);
+      const name = face?.name ?? base.name;
+      const short = face?.short ?? base.short;
+      const fill = face?.color ? mix(PAPER, face.color, 0.6) : base.fill;
+      const edge = face?.color ? mix(face.color, INK, 0.12) : base.edge;
+      const hatch = face?.color ? mix(face.color, INK, 0.2) : base.hatch;
+      if (ink.name === name && ink.short === short && ink.fill === fill && ink.edge === edge && ink.hatch === hatch) continue;
+      ink.name = name;
+      ink.short = short;
+      ink.fill = fill;
+      ink.edge = edge;
+      ink.hatch = hatch;
+      touch.add(i);
     }
-    labels.rebuild(state, new Set([fraI]));
+    if (!touch.size) return;
+    labels.rebuild(state, touch);
     dirtyBase = true;
     schedule();
   }
@@ -445,7 +450,7 @@ export const createMapView: CreateMapView = (o) => {
   return {
     update(world: World, fronts: FrontView[]) {
       replay = false;
-      syncVichy(world);
+      syncFaces(world);
       syncCivil(world);
       apply(
         geom.regionIds.map((id) => C(world.regions[id]!.controller)),
