@@ -75,7 +75,7 @@ export const K = {
   MILITIA_BASE: 0.5,
   MILITIA_POP: 0.05, // 初期値 0.03。人口の多い地域ほど守りが厚く、小さな軍で大国を抜けないように
   MILITIA_MAX: 3.3, // 初期値 4
-  TERRAIN_DEF: { plain: 1, forest: 1.15, desert: 1.1, hill: 1.35, jungle: 1.3, arctic: 1.3, urban: 1.3, mountain: 1.8 }, // 初期値 hill 1.2・mountain 1.5
+  TERRAIN_DEF: { plain: 1, forest: 1.25, desert: 1.1, hill: 1.45, jungle: 1.3, arctic: 1.45, urban: 1.3, mountain: 2.05 }, // 初期値 hill 1.2・mountain 1.5
   ATT_FOCUS: 3,
   ATT_SOFT: 0.5,
   LANDING_BASE: 0.46, // 初期値 0.35
@@ -86,10 +86,10 @@ export const K = {
   LANDING_NEAR: 1.15,
   LANDING_KM: 5000,
   LANDING_FAR_MIN: 0.3,
-  PROGRESS_RATE: 2.4, // 初期値 4
+  PROGRESS_RATE: 1.9, // 初期値 4
   PROGRESS_BIAS: 1, // 初期値 0.85
   PROGRESS_MIN: -2,
-  PROGRESS_MAX: 3, // 初期値 6。どの地域も最短約 33 日。大国どうしの戦争が数か月で終わらないように
+  PROGRESS_MAX: 2.1, // 初期値 6。どの地域も最短約 48 日。大国どうしの戦争が数か月で終わらないように
   // 設計になし: 本土が VAST_REGIONS 以上ある国（ソ連だけ）の本土は広く、占領の進みが遅い。独ソ戦が 1 年で終わらないように
   VAST_REGIONS: 12,
   VAST_MUL: 0.55,
@@ -218,7 +218,7 @@ export const K = {
   AMB_DEMAND_BASE: 45,
   AMB_REFUSED_REL: -50,
   GREED_AGG: 0.5,
-  GREED_T: 40,
+  GREED_T: 65, // 初期値 40。緊張が高いときだけ、野心の表にない隣国へ手を出す
   GREED_W: 0.02, // 初期値 0.1。野心の表にない小国への宣戦の連発を防ぐ
   FOCUS_DAYS: 90,
   FOCUS_PCT: 8, // 初期値 15
@@ -265,7 +265,7 @@ export const K = {
   REPORT_MINE: 6,
   REPORT_WORLD: 5,
   STAT_TOP: 10,
-  ETH_ARMY: 9, // 初期値 30。本土の守りと山地を強めた分だけ減らし、30〜40 日の決着を保つ
+  ETH_ARMY: 28, // 初期値 30。山地を厚くしたうえでも、開戦からおよそ 4〜8 か月戦線が残るように
   FRIEND_REL: 30,
   RATIO_ALLY: 0.5,
   INTENSITY_DIV: 60,

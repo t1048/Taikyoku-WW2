@@ -28,6 +28,7 @@ export type CountryId =
   | 'POR' | 'BEL' | 'NED' | 'SWI' | 'DEN' | 'NOR' | 'SWE' | 'FIN' | 'BAL' | 'IRE'
   | 'MAN' | 'MON' | 'SIA' | 'IRN' | 'IRQ' | 'SAU' | 'AFG'
   | 'CAN' | 'AUS' | 'NZL' | 'SAF'
+  | 'RAJ' | 'MAL' | 'DEI' | 'FIC' | 'PHI'
   | 'ETH' | 'LIB' | 'EGY'
   | 'MEX' | 'BRA' | 'ARG' | 'CHL' | 'PER' | 'COL' | 'VEN' | 'BOL' | 'PAR' | 'URU' | 'ECU' | 'CUB' | 'CAM';
 

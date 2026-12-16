@@ -16,6 +16,8 @@ import { reach, reachableValue } from './field.ts';
 import { blocOf, canDeclare, declareWar, joinFaction, joinWar, joinableWar } from './war.ts';
 
 const fluct = (ctx: Ctx, id: string): boolean => ctx.w.fluctuations.includes(id);
+/** 隣国への欲では宣戦しない緩衝国。野心の表とプレイヤーのカードは別 */
+const GREED_EXEMPT: CountryId[] = ['TUR', 'SWI', 'SWE', 'SPA', 'POR'];
 
 /** seed で決まる野心の揺れ（World に保存しない） */
 export function ambition(ctx: Ctx, c: CountryId, a: Ambition): { from: number; weight: number } {
@@ -116,10 +118,10 @@ function act(ctx: Ctx, c: CountryId): boolean {
     if (can === 'blocked') continue;
     return declareWar(ctx, c, a.target, AI_CAUSE).ok;
   }
-  // 5. 隣国への欲
-  if (s.aggression >= K.GREED_AGG && w.tension >= K.GREED_T && !inWar(ctx, c)) {
+  // 5. 隣国への欲（高緊張かつ 1941 年以降。緩衝国は対象外）
+  if (s.aggression >= K.GREED_AGG && w.tension >= K.GREED_T && w.day >= dateToDay('1941-01-01') && !inWar(ctx, c)) {
     for (const x of ctx.st.C) {
-      if (x.major || cs(ctx, x.id).bloc !== 'neutral' || factionOf(w, x.id) || !canDeclare(ctx, c, x.id) || graced(ctx, x.id) || !touches(ctx, c, x.id)) continue;
+      if (GREED_EXEMPT.includes(x.id) || x.major || cs(ctx, x.id).bloc !== 'neutral' || factionOf(w, x.id) || !canDeclare(ctx, c, x.id) || graced(ctx, x.id) || !touches(ctx, c, x.id)) continue;
       if (chance(s.aggression * T * R(x.id) * K.GREED_W)) return declareWar(ctx, c, x.id, AI_CAUSE).ok;
     }
   }
