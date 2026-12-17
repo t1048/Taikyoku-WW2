@@ -1,5 +1,5 @@
 import type { CardKind, CountryId, GameData, NewsKind, TargetRule, World } from '../types.ts';
-import { dayToDate } from '../types.ts';
+import { dateToDay, dayToDate } from '../types.ts';
 
 export const KIND_LABEL: Record<CardKind, string> = {
   attack: '攻撃', defense: '防衛', diplomacy: '外交', industry: '工業', home: '内政', intrigue: '謀略', special: '切り札',
@@ -55,6 +55,89 @@ export function factionName(w: World, id: CountryId): string {
 /** 見出しがまだない時の 1 行 */
 export function quietLine(w: World): string {
   return w.wars.length ? `${w.wars.map((x) => x.name).join('・')}が続いている。` : '世界は、まだ静かです。';
+}
+
+/** 枢軸の従属であるあいだのフランスの色。解放後は静的データの青に戻す */
+export const VICHY_COLOR = '#6e7c8a';
+/** 日本の従属であるあいだの中国の色。解放後は中華民国の色に戻す */
+const NANJING_COLOR = '#a89068';
+
+/**
+ * 降伏後の従属政府。シミュレーション（core.ts の REGIMES）と同じ表。
+ * 元の名と色に戻すのは、宗主が外れたとき、宗主が枢軸（日本を含む）でなくなったとき、
+ * 日本の従属で宗主が日本でなくなったとき、国の bloc が元の陣営に戻ってその従属でなくなったとき。
+ * ヴィシーだけは、宗主がドイツなら陣営が枢軸でなくても名を残す。
+ */
+interface RegimeName {
+  id: CountryId;
+  name: string;
+  short: string;
+  kind: 'vichy' | 'axis' | 'japan';
+  /** 開始時の bloc。ここに戻っていたら、その従属政府ではない */
+  home: 'west' | 'neutral';
+  /** 従属中だけ塗る色。無ければ元の色 */
+  color: string | null;
+}
+const REGIMES: RegimeName[] = [
+  { id: 'FRA', name: 'ヴィシー政府', short: 'ヴィシー', kind: 'vichy', home: 'west', color: VICHY_COLOR },
+  { id: 'CZE', name: 'スロバキア', short: 'スロバキア', kind: 'axis', home: 'neutral', color: null },
+  { id: 'YUG', name: 'クロアチア', short: 'クロアチア', kind: 'axis', home: 'neutral', color: null },
+  { id: 'NOR', name: 'ノルウェー国民政府', short: '諾', kind: 'axis', home: 'neutral', color: null },
+  { id: 'GRE', name: 'ギリシャ国', short: '希', kind: 'axis', home: 'neutral', color: null },
+  { id: 'CHN', name: '南京国民政府', short: '南京', kind: 'japan', home: 'neutral', color: NANJING_COLOR },
+  { id: 'PHI', name: 'フィリピン共和国', short: '比', kind: 'japan', home: 'west', color: null },
+];
+function regimeOn(countries: World['countries'], id: CountryId, row: RegimeName): boolean {
+  const s = countries[id];
+  if (!s || s.status !== 'active' || s.overlord === null) return false;
+  const boss = countries[s.overlord];
+  if (row.kind === 'vichy') return boss?.bloc === 'axis' || s.overlord === 'GER';
+  if (s.bloc === row.home) return false;
+  if (row.kind === 'japan') return s.overlord === 'JPN' && boss?.bloc === 'axis';
+  return boss?.bloc === 'axis';
+}
+
+/** スペイン内戦を地図に出す期間（両端を含む） */
+export const CIVIL_FROM = dateToDay('1936-07-18');
+export const CIVIL_TO = dateToDay('1939-03-31');
+
+/** FRA が存続し、宗主の陣営が枢軸か宗主がドイツのあいだ。解放後はフランスの名と元の色に戻す */
+export function isVichy(w: World, id: CountryId): boolean {
+  const row = REGIMES.find((r) => r.id === 'FRA');
+  return id === 'FRA' && !!row && regimeOn(w.countries, id, row);
+}
+
+/** いま表示する従属政府。解放後は null（元の国名と色） */
+export function regimeFace(w: World, id: CountryId): { name: string; short: string; color: string | null } | null {
+  const row = REGIMES.find((r) => r.id === id);
+  if (!row || !regimeOn(w.countries, id, row)) return null;
+  return { name: row.name, short: row.short, color: row.color };
+}
+
+/** 地図が名を付け替える国。REGIMES と同じ並び */
+export function regimeCountries(): CountryId[] {
+  return REGIMES.map((r) => r.id);
+}
+
+/** 画面上の国名。従属政府のあいだは、view がまだ書き換えていなくてもこの名にする */
+export function shownName(w: World, id: CountryId, viewName: string): string {
+  const face = regimeFace(w, id);
+  if (face && viewName !== face.name) return face.name;
+  return viewName;
+}
+
+export function shownColor(w: World, id: CountryId, base: string): string {
+  return regimeFace(w, id)?.color ?? base;
+}
+
+/** マドリードとセビリアがスペインのままの内戦期間 */
+export function spainCivilWar(w: World): boolean {
+  if (w.day < CIVIL_FROM || w.day > CIVIL_TO) return false;
+  const spa = w.countries.SPA;
+  if (!spa || spa.status !== 'active') return false;
+  const madrid = w.regions.madrid;
+  const seville = w.regions.seville;
+  return !!madrid && !!seville && madrid.controller === 'SPA' && seville.controller === 'SPA';
 }
 
 /** 国と地域の名前・色 */

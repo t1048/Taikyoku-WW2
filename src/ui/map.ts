@@ -5,7 +5,8 @@ import type { CreateMapView, MapHover, MapInsets } from './mapApi.ts';
 import { drawBase, drawTiny } from './mapBase.ts';
 import { FxLayer } from './mapFx.ts';
 import type { Relations } from './mapFx.ts';
-import { INK, PAPER, RED, buildGeom, clamp, rebuildState, rgba, tinyRadius, toScreen, worldTransform } from './mapGeom.ts';
+import { regimeCountries, regimeFace, spainCivilWar } from './format.ts';
+import { INK, PAPER, RED, buildGeom, clamp, mix, rebuildState, rgba, tinyRadius, toScreen, worldTransform } from './mapGeom.ts';
 import type { MapState, Pt, View } from './mapGeom.ts';
 import { MapLabels } from './mapLabels.ts';
 
@@ -47,6 +48,16 @@ export const createMapView: CreateMapView = (o) => {
   };
   const labels = new MapLabels(geom);
   const fx = new FxLayer(geom, state);
+  const faceIds = regimeCountries();
+  const baseInk = new Map<number, { fill: string; edge: string; hatch: string; name: string; short: string }>();
+  for (const id of faceIds) {
+    const i = C(id);
+    const ink = i >= 0 ? geom.ink[i] : undefined;
+    if (i < 0 || !ink) continue;
+    baseInk.set(i, { fill: ink.fill, edge: ink.edge, hatch: ink.hatch, name: ink.name, short: ink.short });
+  }
+  let civilA = -2;
+  let civilB = -2;
   const everyone = new Set(geom.countryIds.map((_, i) => i));
   rebuildState(geom, state, everyone);
   labels.rebuild(state, everyone);
@@ -393,13 +404,61 @@ export const createMapView: CreateMapView = (o) => {
   window.addEventListener('resize', resize);
   resize();
 
+  function syncFaces(world: World): void {
+    const touch = new Set<number>();
+    for (const id of faceIds) {
+      const i = C(id);
+      const base = baseInk.get(i);
+      const ink = i >= 0 ? geom.ink[i] : undefined;
+      if (i < 0 || !base || !ink) continue;
+      const face = regimeFace(world, id);
+      const name = face?.name ?? base.name;
+      const short = face?.short ?? base.short;
+      const fill = face?.color ? mix(PAPER, face.color, 0.6) : base.fill;
+      const edge = face?.color ? mix(face.color, INK, 0.12) : base.edge;
+      const hatch = face?.color ? mix(face.color, INK, 0.2) : base.hatch;
+      if (ink.name === name && ink.short === short && ink.fill === fill && ink.edge === edge && ink.hatch === hatch) continue;
+      ink.name = name;
+      ink.short = short;
+      ink.fill = fill;
+      ink.edge = edge;
+      ink.hatch = hatch;
+      touch.add(i);
+    }
+    if (!touch.size) return;
+    labels.rebuild(state, touch);
+    dirtyBase = true;
+    schedule();
+  }
+
+  function syncCivil(world: World): void {
+    let a = -1;
+    let b = -1;
+    if (spainCivilWar(world)) {
+      a = geom.regionIndex.get('madrid') ?? -1;
+      b = geom.regionIndex.get('seville') ?? -1;
+      if (a < 0 || b < 0) { a = -1; b = -1; }
+    }
+    if (a === civilA && b === civilB) return;
+    civilA = a;
+    civilB = b;
+    fx.setCivilWar(a, b);
+    dirtyFx = true;
+    schedule();
+  }
+
   return {
     update(world: World, fronts: FrontView[]) {
       replay = false;
+      syncFaces(world);
+      syncCivil(world);
       apply(
         geom.regionIds.map((id) => C(world.regions[id]!.controller)),
         geom.regionIds.map((id) => C(world.regions[id]!.owner)),
-        geom.countryIds.map((id) => geom.regionIndex.get(world.countries[id].capital) ?? 0),
+        geom.countryIds.map((id) => {
+          const cap = world.countries[id]?.capital;
+          return cap ? geom.regionIndex.get(cap) ?? 0 : 0;
+        }),
       );
       hostile = new Uint8Array(n * n);
       for (const w of world.wars) for (const a of w.attackers) for (const b of w.defenders) {
@@ -409,8 +468,11 @@ export const createMapView: CreateMapView = (o) => {
       const me = geom.countryIds[state.player];
       if (me) {
         for (const f of world.factions) if (f.members.includes(me)) for (const m of f.members) allies.add(C(m));
+        const mine = world.countries[me];
         geom.countryIds.forEach((id, i) => {
-          if (world.countries[id].overlord === me || world.countries[me].overlord === id) allies.add(i);
+          const st = world.countries[id];
+          if (!st || !mine) return;
+          if (st.overlord === me || mine.overlord === id) allies.add(i);
         });
       }
       fx.setFronts(fronts, relations);
