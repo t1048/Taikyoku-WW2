@@ -1,4 +1,4 @@
-// 降伏と講和（§6.3〜6.5）、傀儡の独立（§7）。分割講和はヴィシー・ポーランド・イタリア休戦。
+// 降伏と講和（§6.3〜6.5）、傀儡の独立（§7）。分割講和はヴィシー・ポーランド・イタリア休戦と、枢軸・ソ連・日本の史実の講和。
 import type { CountryId, PeaceAnswer, SettlementChoice, War, World } from '../types.ts';
 import { nextRandom } from '../types.ts';
 import { K } from './constants.ts';
@@ -21,6 +21,15 @@ const FREE_FR = ['brazzaville'];
 /** 仏印。FIC がいるときだけ使い、ドイツには渡さない */
 const INDOCHINA = ['hanoi', 'saigon'];
 const POLAND_EAST = ['lwow', 'brest'];
+/** 枢軸が傀儡にしたとき、受益国が直接取る地域と従属政府が残す地域 */
+const SLOVAK_TAKE = ['prague'];
+const SLOVAK_KEEP = ['bratislava'];
+const CROAT_TAKE = ['belgrade'];
+const CROAT_KEEP = ['zagreb'];
+/** 南京国民政府が持つ沿岸。日本が直接持つ都市。戦い続ける側へ渡す奥地 */
+const NANJING_KEEP = ['nanjing', 'beiping', 'qingdao'];
+const JAPAN_DIRECT = ['guangzhou', 'wuhan'];
+const CHINA_HINTER = ['chongqing', 'xian', 'kunming', 'lanzhou', 'lhasa', 'urumqi'];
 const PACT_BREAK_REL = -40;
 const PACT_BREAK_TENSION = 4;
 
@@ -164,6 +173,11 @@ function beneficiary(ctx: Ctx, loser: CountryId, side: CountryId[], led: Country
 function aiChoice(ctx: Ctx, loser: CountryId, ben: CountryId): SettlementChoice {
   if (loser === 'FRA' && axisVictor(ctx, ben)) return 'puppet';
   if (loser === 'ITA' && cs(ctx, ben).bloc === 'west') return 'puppet';
+  // 史実の講和。小国は侵略で併合されやすいので、ここで上書きする。プレイヤーは 3 択のまま
+  if (loser === 'FIN' && ben === 'SOV') return 'lenient';
+  if (loser === 'ROM' && ben === 'SOV') return 'lenient';
+  if ((loser === 'CHN' || loser === 'PHI') && ben === 'JPN') return 'puppet';
+  if (axisVictor(ctx, ben) && (loser === 'CZE' || loser === 'YUG' || loser === 'NOR' || loser === 'GRE' || loser === 'DEN')) return 'puppet';
   const big = def(ctx, loser).major || ctx.st.core[ctx.st.cIdx[loser]].length >= 4;
   if (big) return cs(ctx, ben).bloc === 'west' ? 'lenient' : 'puppet';
   return cs(ctx, ben).aggression >= K.GREED_AGG || def(ctx, ben).aggression >= K.GREED_AGG ? 'annex' : 'lenient';
@@ -253,10 +267,33 @@ function surrender(ctx: Ctx, loser: CountryId): void {
 
 function choiceText(ctx: Ctx, loser: CountryId, ben: CountryId, choice: SettlementChoice): string {
   const name = fn(ctx, loser);
+  const benName = fn(ctx, ben);
   if (polandSplit(ctx, loser, ben)) {
     if (choice === 'annex') return `${name}の領土を得る。東部はソ連へ渡る。国は消え、緊張度が上がり、自国は疲れ、西側諸国の反感を買う`;
     if (choice === 'puppet') return `本土は返し、${name}を従属国にする。東部はソ連へ渡る。工業の一部が届き、共に戦う`;
     return `領土をすべて返す。寛大な講和は協定の破棄を招く。関係がよくなり、自国の士気が上がり、緊張度が下がる`;
+  }
+  if (loser === 'CHN' && ben === 'JPN' && choice === 'puppet') {
+    return '沿岸は日本と南京の政府、奥地は戦い続ける側に渡す。中華民国は従属政府として残り、共に戦う';
+  }
+  if (loser === 'PHI' && ben === 'JPN' && choice === 'puppet') {
+    return 'マニラは従属国に残し、フィリピン共和国を置く。併合して地図から消さない';
+  }
+  if (loser === 'FIN' && ben === 'SOV' && choice === 'lenient') {
+    return `領土を返し、${name}の独立を残す。寛大な講和では独立が残り、関係がよくなり、自国の士気が上がり、緊張度が下がる`;
+  }
+  if (loser === 'ROM' && ben === 'SOV' && choice === 'lenient') {
+    return '本体は独立のまま返すが、寛大な講和でもキシナウはソ連へ渡る。関係がよくなり、自国の士気が上がり、緊張度が下がる';
+  }
+  if (loser === 'ROM' && ben === 'SOV' && choice === 'puppet') {
+    return `ブカレストは返し、${name}を従属国にする。キシナウはソ連が直接持つ。工業の一部が届き、共に戦う`;
+  }
+  if (choice === 'puppet' && axisVictor(ctx, ben)) {
+    if (loser === 'CZE') return `プラハは${benName}が取り、ブラチスラバにスロバキア政府が残る。工業の一部が届き、共に戦う`;
+    if (loser === 'YUG') return `ベオグラードは占領し、ザグレブにクロアチアの従属政府が残る。工業の一部が届き、共に戦う`;
+    if (loser === 'NOR') return '領土は分けず、ノルウェー国民政府を従属国として残す。工業の一部が届き、共に戦う';
+    if (loser === 'GRE') return 'アテネは従属国に残し、ギリシャ国を置く。工業の一部が届き、共に戦う';
+    if (loser === 'DEN') return '政府を残して従属国にする。デンマークは消えず、工業の一部が届き、共に戦う';
   }
   if (choice === 'annex') return `${name}の領土をすべて得る。国は消え、緊張度が上がり、自国は疲れ、西側諸国の反感を買う`;
   if (choice === 'puppet') return `本土は返し、${name}を従属国にする。工業の一部が届き、共に戦う。占領した植民地は得る`;
@@ -338,6 +375,94 @@ function breakSovietPact(ctx: Ctx): void {
   addRelation(ctx, 'GER', 'SOV', PACT_BREAK_REL);
   addTension(ctx, PACT_BREAK_TENSION);
 }
+/** 受益国の側。同じ陣営で敗者の敵だった国もこちらに数える */
+function victorSide(ctx: Ctx, id: CountryId, ben: CountryId, snap: Snap): boolean {
+  if (id === ben) return true;
+  if (alive(ctx, id) && cs(ctx, id).overlord === ben) return true;
+  const f = factionOf(ctx.w, ben);
+  if (f && f.members.includes(id)) return true;
+  const bloc = cs(ctx, ben).bloc;
+  return bloc !== 'neutral' && snap.enemies.includes(id) && alive(ctx, id) && cs(ctx, id).bloc === bloc;
+}
+/** 連合国、または受益国の敵がすでに支配している。受益国の側は除く */
+function foeHolds(ctx: Ctx, ctrl: CountryId, loser: CountryId, ben: CountryId, snap: Snap): boolean {
+  if (!alive(ctx, ctrl) || ctrl === loser || ctrl === ben) return false;
+  if (victorSide(ctx, ctrl, ben, snap)) return false;
+  if (alliedHold(ctx, ctrl, loser, snap)) return true;
+  if (hostile(ctx, ben, ctrl)) return true;
+  return snap.enemies.includes(ctrl);
+}
+/** 傀儡が残す地域と、受益国が直接取る地域。敵が抑えている地域は渡さない */
+function assignKeepTake(
+  ctx: Ctx, loser: CountryId, ben: CountryId, snap: Snap, give: (id: string, to: CountryId) => void,
+  take: readonly string[], keep: readonly string[],
+): void {
+  for (const d of ctx.st.R) {
+    const r = ctx.w.regions[d.id];
+    if (r.owner !== loser) continue;
+    const id = d.id;
+    const foe = foeHolds(ctx, r.controller, loser, ben, snap) ? r.controller : null;
+    if (take.includes(id)) { give(id, foe ?? ben); continue; }
+    if (keep.includes(id)) { give(id, foe ?? loser); continue; }
+    if (foe) { give(id, foe); continue; }
+    if (d.core === loser || r.controller === loser || !alive(ctx, r.controller)) give(id, loser);
+    else give(id, r.controller);
+  }
+}
+function placeKeptCapital(ctx: Ctx, loser: CountryId, prefer: string, keep: readonly string[]): void {
+  const s = cs(ctx, loser);
+  const held = (id: string): boolean => hasRegion(ctx, id) && rs(ctx, id).controller === loser;
+  if (held(prefer)) { s.capital = prefer; return; }
+  for (const id of keep) if (held(id)) { s.capital = id; return; }
+  if (hasRegion(ctx, prefer)) s.capital = prefer;
+}
+/** 日本とまだ戦っている生存中の列強。優先は米、英、ソ */
+function chinaHeir(ctx: Ctx, ben: CountryId): CountryId | null {
+  const order: CountryId[] = ['USA', 'GBR', 'SOV'];
+  for (const id of order) {
+    if (!alive(ctx, id) || !def(ctx, id).major || cs(ctx, id).overlord !== null) continue;
+    if (hostile(ctx, id, ben) || hostile(ctx, id, 'JPN')) return id;
+  }
+  return null;
+}
+/** 日本と、日本の従属と、中国と戦っていた枢軸 */
+function japanSide(ctx: Ctx, id: CountryId, ben: CountryId, snap: Snap): boolean {
+  if (id === 'JPN' || id === ben) return true;
+  if (!alive(ctx, id) || id === 'CHN') return false;
+  if (cs(ctx, id).overlord === 'JPN' || cs(ctx, id).overlord === ben) return true;
+  const f = factionOf(ctx.w, 'JPN') ?? factionOf(ctx.w, ben);
+  if (f && f.members.includes(id)) return true;
+  return snap.enemies.includes(id) && cs(ctx, id).bloc === 'axis';
+}
+/** 中国を南京国民政府・日本・戦い続ける側で分ける */
+function assignNanjing(
+  ctx: Ctx, loser: CountryId, ben: CountryId, snap: Snap, give: (id: string, to: CountryId) => void,
+): { heir: CountryId | null; japanKept: boolean; foeKept: boolean } {
+  const heir = chinaHeir(ctx, ben);
+  let handed: CountryId | null = null;
+  let japanKept = false;
+  let foeKept = false;
+  for (const d of ctx.st.R) {
+    const r = ctx.w.regions[d.id];
+    if (r.owner !== loser) continue;
+    const id = d.id;
+    const ctrl = r.controller;
+    const foe = foeHolds(ctx, ctrl, loser, ben, snap);
+    if (NANJING_KEEP.includes(id)) { give(id, foe ? ctrl : loser); continue; }
+    if (JAPAN_DIRECT.includes(id)) { give(id, foe ? ctrl : ben); continue; }
+    if (CHINA_HINTER.includes(id)) {
+      if (foe) { foeKept = true; give(id, ctrl); continue; }
+      if (japanSide(ctx, ctrl, ben, snap)) { japanKept = true; give(id, alive(ctx, ctrl) ? ctrl : ben); continue; }
+      if (heir) { handed = heir; give(id, heir); continue; }
+      give(id, loser);
+      continue;
+    }
+    if (foe) { give(id, ctrl); continue; }
+    if (japanSide(ctx, ctrl, ben, snap) && ctrl !== loser && alive(ctx, ctrl)) { give(id, ctrl); continue; }
+    give(id, ben);
+  }
+  return { heir: handed, japanKept, foeKept };
+}
 
 // ───────── 講和の処理 ─────────
 export function settle(ctx: Ctx, loser: CountryId, ben: CountryId, choice: SettlementChoice, prior: Snap | null = null): void {
@@ -379,10 +504,19 @@ export function settle(ctx: Ctx, loser: CountryId, ben: CountryId, choice: Settl
   const vichy = choice === 'puppet' && loser === 'FRA' && axisVictor(ctx, ben);
   const split = polandSplit(ctx, loser, ben);
   const deferEast = split && choice !== 'lenient';
+  const axisPuppet = choice === 'puppet' && axisVictor(ctx, ben);
+  const slovak = axisPuppet && loser === 'CZE';
+  const croat = axisPuppet && loser === 'YUG';
+  const nanjing = choice === 'puppet' && loser === 'CHN' && ben === 'JPN';
+  const bessarabia = loser === 'ROM' && ben === 'SOV' && choice !== 'annex';
   const heir = choice === 'annex' ? colonyHeir(ctx, loser, ben, snap) : null;
   let seized: CountryId | null = null;
   let keptColony = false;
+  let china: { heir: CountryId | null; japanKept: boolean; foeKept: boolean } | null = null;
   if (vichy) assignVichy(ctx, loser, ben, snap, give);
+  else if (slovak) assignKeepTake(ctx, loser, ben, snap, give, SLOVAK_TAKE, SLOVAK_KEEP);
+  else if (croat) assignKeepTake(ctx, loser, ben, snap, give, CROAT_TAKE, CROAT_KEEP);
+  else if (nanjing) china = assignNanjing(ctx, loser, ben, snap, give);
   else {
     for (const d of st.R) {
       const r = w.regions[d.id];
@@ -400,6 +534,7 @@ export function settle(ctx: Ctx, loser: CountryId, ben: CountryId, choice: Settl
   }
   // ポーランド東部は他の割り当てより後に上書きする
   if (deferEast) for (const id of POLAND_EAST) if (hasRegion(ctx, id)) give(id, 'SOV');
+  if (bessarabia && hasRegion(ctx, 'chisinau')) give('chisinau', 'SOV');
 
   const orig = def(ctx, loser).capital;
   const armistice = choice === 'puppet' && loser === 'ITA' && cs(ctx, ben).bloc === 'west';
@@ -432,7 +567,11 @@ export function settle(ctx: Ctx, loser: CountryId, ben: CountryId, choice: Settl
       // 宗主国が今戦っている戦争に加わる（仏印も従属として付く）
       for (const war of w.wars) if (war.attackers.includes(ben) || war.defenders.includes(ben)) addToSide(ctx, war, loser, ben);
       if (vichy) placeVichyCapital(ctx, loser);
-      const where = vichy ? s.capital : orig;
+      else if (slovak) placeKeptCapital(ctx, loser, 'bratislava', SLOVAK_KEEP);
+      else if (croat) placeKeptCapital(ctx, loser, 'zagreb', CROAT_KEEP);
+      else if (nanjing) placeKeptCapital(ctx, loser, 'nanjing', NANJING_KEEP);
+      const where = vichy || slovak || croat || nanjing ? s.capital : orig;
+      const imp = def(ctx, loser).major ? 3 : 2;
       if (vichy) {
         emit(ctx, 'peace', 3, 'ヴィシー政府が成立',
           `北部と大西洋岸は${fn(ctx, ben)}が抑え、南部と海外の一部はヴィシー政府が治める。赤道アフリカは連合国が確保した。`,
@@ -443,8 +582,41 @@ export function settle(ctx: Ctx, loser: CountryId, ben: CountryId, choice: Settl
       } else if (split) {
         emit(ctx, 'peace', 2, `${sn(ctx, loser)}を分割し、東部はソ連へ`,
           `西部は${fn(ctx, ben)}の従属国となり、ルヴフとブレストはソ連に渡った。不可侵は続いている。`, [ben, loser], hasRegion(ctx, 'lwow') ? 'lwow' : orig);
+      } else if (slovak) {
+        emit(ctx, 'peace', imp, 'スロバキア政府が残る',
+          `プラハは${fn(ctx, ben)}が抑え、ブラチスラバにはスロバキア政府が残った。`, [ben, loser], where);
+      } else if (croat) {
+        emit(ctx, 'peace', imp, 'セルビアは占領、クロアチアが従属政府',
+          `ベオグラードは${fn(ctx, ben)}が抑え、ザグレブにクロアチアの従属政府が置かれた。`, [ben, loser], where);
+      } else if (nanjing && china) {
+        const heirName = china.heir ? fn(ctx, china.heir) : '';
+        const hinter = china.heir && china.japanKept
+          ? `奥地は${heirName}が戦いを続け、日本が取った分は日本側のまま。`
+          : china.heir ? `奥地は${heirName}が戦いを続ける。`
+            : china.foeKept ? '奥地は戦い続ける側が確保した。'
+              : china.japanKept ? '奥地は日本側の支配が残った。'
+                : '奥地は南京の政府が治める。';
+        const who: CountryId[] = [ben, loser];
+        if (china.heir) who.push(china.heir);
+        emit(ctx, 'peace', imp, '南京国民政府が成立',
+          `沿岸は${fn(ctx, ben)}と南京の政府が治める。${hinter}`, who, where);
+      } else if (axisPuppet && loser === 'NOR') {
+        emit(ctx, 'peace', imp, 'ノルウェー国民政府が成立',
+          'オスロとナルヴィクは従属政府が治め、国は残った。', [ben, loser], where);
+      } else if (axisPuppet && loser === 'GRE') {
+        emit(ctx, 'peace', imp, 'ギリシャ国が成立',
+          `アテネはギリシャ国が治め、${fn(ctx, ben)}の従属となった。`, [ben, loser], where);
+      } else if (axisPuppet && loser === 'DEN') {
+        emit(ctx, 'peace', imp, '政府を残して降伏',
+          `デンマークの政府は残り、${fn(ctx, ben)}の従属となった。`, [ben, loser], where);
+      } else if (loser === 'PHI' && ben === 'JPN') {
+        emit(ctx, 'peace', imp, 'フィリピン共和国が成立',
+          `マニラはフィリピン共和国が治め、${fn(ctx, ben)}の従属となった。`, [ben, loser], where);
+      } else if (bessarabia) {
+        emit(ctx, 'peace', imp, 'ベッサラビアを割譲し従属国に',
+          `ルーマニアは${fn(ctx, ben)}の従属国となり、キシナウはソ連が直接治める。`, [ben, loser], hasRegion(ctx, 'chisinau') ? 'chisinau' : where);
       } else {
-        emit(ctx, 'peace', def(ctx, loser).major ? 3 : 2, `${sn(ctx, loser)}、${sn(ctx, ben)}の従属国に`, '本土には、勝者の意に沿う政府が置かれた。', [ben, loser], orig);
+        emit(ctx, 'peace', imp, `${sn(ctx, loser)}、${sn(ctx, ben)}の従属国に`, '本土には、勝者の意に沿う政府が置かれた。', [ben, loser], orig);
       }
     } else {
       s.army *= K.LENIENT_ARMY;
@@ -455,13 +627,21 @@ export function settle(ctx: Ctx, loser: CountryId, ben: CountryId, choice: Settl
         breakSovietPact(ctx);
         emit(ctx, 'peace', 3, '独ソの不可侵協定が壊れた',
           `${fn(ctx, loser)}へ領土を返したため、協定は破棄され、独ソの関係が冷え込んだ。`, [ben, loser, 'SOV'], orig);
+      } else if (loser === 'FIN' && ben === 'SOV') {
+        emit(ctx, 'peace', def(ctx, loser).major ? 3 : 2, '冬戦争の講和',
+          `${fn(ctx, loser)}は独立を保ち、ヘルシンキは返された。`, [ben, loser], orig);
+      } else if (bessarabia) {
+        emit(ctx, 'peace', def(ctx, loser).major ? 3 : 2, 'ベッサラビアを割譲',
+          'キシナウはソ連に渡り、ブカレストとルーマニア本体は独立のまま残った。', [ben, loser], hasRegion(ctx, 'chisinau') ? 'chisinau' : orig);
       } else {
         emit(ctx, 'peace', def(ctx, loser).major ? 3 : 2, `${sn(ctx, ben)}、${sn(ctx, loser)}と寛大な講和`, '本土は返され、5 年の停戦が結ばれた。', [ben, loser], orig);
       }
     }
   }
   for (const [to, regions] of moved) if (regions.length) ctx.out.fx.push({ fx: 'transfer', regions, to });
-  const peaceWith: CountryId[] = deferEast ? [ben, loser, 'SOV'] : [ben, loser];
+  const peaceWith: CountryId[] = [ben, loser];
+  if ((deferEast || bessarabia) && ben !== 'SOV') peaceWith.push('SOV');
+  if (china?.heir && !peaceWith.includes(china.heir)) peaceWith.push(china.heir);
   ctx.out.fx.push({ fx: 'peace', countries: peaceWith });
 }
 

@@ -246,23 +246,52 @@ export function setControl(ctx: Ctx, r: RegionId, to: CountryId): void {
 }
 
 // ── 名前と見出し ──
-/** FRA が存続し、宗主の陣営が枢軸か宗主がドイツのあいだだけヴィシー政府と表示する。宗主が外れれば元の名に戻る */
-function vichyName(ctx: Ctx, c: CountryId): boolean {
-  if (c !== 'FRA') return false;
-  const s = ctx.w.countries[c];
+/**
+ * 降伏後の従属政府。画面（format.ts の REGIMES）と同じ表。
+ * 元の名に戻すのは、宗主が外れたとき、宗主が枢軸（日本を含む）でなくなったとき、
+ * 日本の従属で宗主が日本でなくなったとき、国の bloc が元の陣営に戻ってその従属でなくなったとき。
+ * ヴィシーだけは、宗主がドイツなら陣営が枢軸でなくても名を残す。
+ */
+interface RegimeName {
+  id: CountryId;
+  name: string;
+  short: string;
+  kind: 'vichy' | 'axis' | 'japan';
+  /** 開始時の bloc。ここに戻っていたら、その従属政府ではない */
+  home: 'west' | 'neutral';
+}
+const REGIMES: RegimeName[] = [
+  { id: 'FRA', name: 'ヴィシー政府', short: 'ヴィシー', kind: 'vichy', home: 'west' },
+  { id: 'CZE', name: 'スロバキア', short: 'スロバキア', kind: 'axis', home: 'neutral' },
+  { id: 'YUG', name: 'クロアチア', short: 'クロアチア', kind: 'axis', home: 'neutral' },
+  { id: 'NOR', name: 'ノルウェー国民政府', short: '諾', kind: 'axis', home: 'neutral' },
+  { id: 'GRE', name: 'ギリシャ国', short: '希', kind: 'axis', home: 'neutral' },
+  { id: 'CHN', name: '南京国民政府', short: '南京', kind: 'japan', home: 'neutral' },
+  { id: 'PHI', name: 'フィリピン共和国', short: '比', kind: 'japan', home: 'west' },
+];
+function regimeOn(countries: World['countries'], id: CountryId, row: RegimeName): boolean {
+  const s = countries[id];
   if (!s || s.status !== 'active' || s.overlord === null) return false;
-  const boss = ctx.w.countries[s.overlord];
-  return boss?.bloc === 'axis' || s.overlord === 'GER';
+  const boss = countries[s.overlord];
+  if (row.kind === 'vichy') return boss?.bloc === 'axis' || s.overlord === 'GER';
+  if (s.bloc === row.home) return false;
+  if (row.kind === 'japan') return s.overlord === 'JPN' && boss?.bloc === 'axis';
+  return boss?.bloc === 'axis';
+}
+function regimeLabel(ctx: Ctx, c: CountryId): RegimeName | null {
+  const row = REGIMES.find((r) => r.id === c);
+  if (!row || !regimeOn(ctx.w.countries, c, row)) return null;
+  return row;
 }
 /** 見出し用。列強は 1 文字の略称、小国は分かりやすい正式名 */
 export function sn(ctx: Ctx, c: CountryId): string {
-  if (vichyName(ctx, c)) return 'ヴィシー';
+  const r = regimeLabel(ctx, c);
   const d = def(ctx, c);
+  if (r) return d.major ? r.short : r.name;
   return d.major ? d.short : d.name;
 }
 export function fn(ctx: Ctx, c: CountryId): string {
-  if (vichyName(ctx, c)) return 'ヴィシー政府';
-  return def(ctx, c).name;
+  return regimeLabel(ctx, c)?.name ?? def(ctx, c).name;
 }
 /** 「英・仏など 8 か国」 */
 export function nameList(ctx: Ctx, ids: CountryId[], max0 = 3): string {

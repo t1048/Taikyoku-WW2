@@ -2,7 +2,7 @@ import type { CountryId, CountryView, World } from '../types.ts';
 import type { App } from './app.ts';
 import type { MapHover } from './mapApi.ts';
 import { fill, h } from './dom.ts';
-import { fmtDate, isVichy, num, relationWord, shownColor, shownName, signed, spainCivilWar } from './format.ts';
+import { fmtDate, isVichy, num, regimeFace, relationWord, shownColor, shownName, signed, spainCivilWar } from './format.ts';
 
 const STATUS = { active: '', exile: '（亡命政府）', dead: '（滅亡）' } as const;
 const DOMINION: readonly CountryId[] = ['CAN', 'AUS', 'NZL', 'SAF'];
@@ -31,6 +31,7 @@ function stanceOf(app: App, w: World, v: CountryView): string | null {
   if (v.overlord) {
     const lordName = lordShown(app, w, v.overlord);
     if (v.id === 'FRA' && (isVichy(w, v.id) || v.name === 'ヴィシー政府')) return `${lordName}の従属国（ヴィシー政府）`;
+    if (v.id === 'CHN' && (regimeFace(w, v.id)?.name === '南京国民政府' || v.name === '南京国民政府')) return `${lordName}の従属国（南京国民政府）`;
     return colonyLabel(w, v.id, v.overlord) ?? `${lordName}の従属国`;
   }
   if (DOMINION.includes(v.id)) return '英連邦の自治領';
